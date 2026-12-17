@@ -434,6 +434,32 @@ public class House extends DeviceGroup implements Serializable {
         return ControlResult.success(failed);
     }
 
+    /**
+     * Group-wide control. A group can span rooms, so a guest must be allowed on
+     * every device in the flattened group; Owner/Admin/Member pass naturally.
+     */
+    public ControlResult controlGroup(String userId, String groupId, boolean turnOn) {
+        requireIdentifier(userId, "userId");
+        requireIdentifier(groupId, "groupId");
+
+        DeviceGroup group = findGroupById(groupId);
+        if (group == null) {
+            return ControlResult.notFound();
+        }
+
+        // Check all devices before changing any of them, so access denial is atomic.
+        for (SmartDevice device : group.getAllDevicesFlattened()) {
+            Room deviceRoom = findRoomForDevice(device.getId());
+            if (deviceRoom == null
+                    || !canControlDevice(userId, deviceRoom.getRoom_id(), device.getId())) {
+                return ControlResult.denied();
+            }
+        }
+
+        List<SmartDevice> failed = turnOn ? group.groupTurnOn() : group.groupTurnOff();
+        return ControlResult.success(failed);
+    }
+
     /** Permission-checked brightness change for scene/rule commands. */
     public boolean setLightBrightness(String userId, String roomId, String deviceId, int brightness) {
         requireIdentifier(userId, "userId");
@@ -535,7 +561,27 @@ public class House extends DeviceGroup implements Serializable {
         return room.findDeviceById(deviceId);
     }
 
+    private Room findRoomForDevice(String deviceId) {
+        for (Floor floor : floors) {
+            for (Room room : floor.getRooms()) {
+                if (room.findDeviceById(deviceId) != null) {
+                    return room;
+                }
+            }
+        }
+        return null;
+    }
+
     // --- Device catalog/registration helpers ---
+
+    /** Owner/Admin registration wrapper so the GUI cannot bypass role limits. */
+    public boolean registerDeviceToRoom(String userId, String roomId, SmartDevice device) {
+        requireIdentifier(userId, "userId");
+        if (!canManageDeviceState(userId)) {
+            return false;
+        }
+        return registerDeviceToRoom(roomId, device);
+    }
 
     public boolean registerDeviceToRoom(String roomId, SmartDevice device) {
         requireIdentifier(roomId, "roomId");
@@ -644,8 +690,24 @@ public class House extends DeviceGroup implements Serializable {
     // --- Energy management (policies + simulation + reports) ---
 
     public List<SmartDevice> getAllDevices() {
-        // One source of truth: the Composite tree (house -> floors -> rooms -> devices).
-        return Collections.unmodifiableList(getAllDevicesFlattened());
+        // One source of truth: the Composite tree (house -> floors/groups -> rooms -> devices).
+        // A device can belong to both a room and a nested group, so de-duplicate by ID.
+        List<SmartDevice> flattened = getAllDevicesFlattened();
+        Map<String, SmartDevice> uniqueById = new LinkedHashMap<>();
+        for (SmartDevice device : flattened) {
+            uniqueById.putIfAbsent(device.getId(), device);
+        }
+        return Collections.unmodifiableList(new ArrayList<>(uniqueById.values()));
+    }
+
+    @Override
+    public double getPowerWatts() {
+        // Do not double-count devices that are in both a room and a custom group.
+        double total = 0.0;
+        for (SmartDevice device : getAllDevices()) {
+            total += device.getCurrentPowerUsageWatts();
+        }
+        return total;
     }
 
     public EnergyPolicy getBaselinePolicy() {

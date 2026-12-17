@@ -5,11 +5,18 @@ import Alert_Management.AlertRecord;
 import Alert_Management.AlertSeverity;
 import Automation_Management.AutomationEngine;
 import Automation_Management.AutomationRule;
-import Automation_Management.RuleTriggerType;
+import Automation_Management.ConditionOperator;
+import Automation_Management.Schedule;
+import Automation_Management.Scene;
+import Automation_Management.SetLightBrightnessCommand;
+import Automation_Management.TurnDeviceOnCommand;
 import Devices_Management.ControlResult;
+import Devices_Management.DeviceFactory;
+import Devices_Management.DeviceGroup;
 import Devices_Management.LightDevice;
 import Devices_Management.SensorDevice;
 import Devices_Management.SmartDevice;
+import Devices_Management.SmartPlugDevice;
 import Devices_Management.ThermostatDevice;
 import Energy_Management.AwayPolicy;
 import Energy_Management.ComfortPolicy;
@@ -34,6 +41,7 @@ import javax.swing.JList;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JPasswordField;
 import javax.swing.JScrollPane;
 import javax.swing.JSlider;
 import javax.swing.JSpinner;
@@ -57,6 +65,7 @@ import java.awt.Insets;
 import java.awt.LayoutManager;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -78,6 +87,7 @@ public class SmartHomeApp extends JFrame {
     private static final Color MUTED = new Color(107, 114, 128);
     private static final Color SUCCESS = new Color(22, 132, 87);
     private static final Color DANGER = new Color(190, 45, 55);
+    private static final ZoneId GUI_ZONE = ZoneId.of("Africa/Cairo");
 
     private static final Font FONT = new Font("Segoe UI", Font.PLAIN, 13);
     private static final Font FONT_BOLD = new Font("Segoe UI", Font.BOLD, 13);
@@ -95,7 +105,7 @@ public class SmartHomeApp extends JFrame {
     private final java.util.Map<String, JButton> navButtons = new java.util.LinkedHashMap<>();
 
     private final DefaultTableModel deviceModel = tableModel(
-            "Name", "Type", "Room", "Vendor", "Status", "Online", "Fault", "Watts");
+            "Name", "Type", "Room", "Vendor", "Status", "Online", "Fault", "Watts", "Reading/Temp");
     private final JTable deviceTable = new JTable(deviceModel);
     private final List<SmartDevice> visibleDevices = new ArrayList<>();
     private SmartDevice selectedDevice;
@@ -117,6 +127,7 @@ public class SmartHomeApp extends JFrame {
     private final JTable memberTable = new JTable(memberModel);
 
     private final JComboBox<Room> roomCombo = new JComboBox<>();
+    private final JComboBox<Room> createDeviceRoomCombo = new JComboBox<>();
     private final JComboBox<User> memberCombo = new JComboBox<>();
     private final JComboBox<User> guestCombo = new JComboBox<>();
     private final JComboBox<Room> permissionRoomCombo = new JComboBox<>();
@@ -129,6 +140,26 @@ public class SmartHomeApp extends JFrame {
             House.Role.Member, House.Role.Guest, House.Role.Admin, House.Role.Owner});
     private final JComboBox<EnergyPolicy> policyCombo = new JComboBox<>(new EnergyPolicy[]{
             new ComfortPolicy(), new EcoPolicy(), new AwayPolicy()});
+    private final JComboBox<User> activeUserCombo = new JComboBox<>();
+    private final JComboBox<Scene> sceneCombo = new JComboBox<>();
+    private final JComboBox<DeviceGroup> groupCombo = new JComboBox<>();
+
+    private final JComboBox<String> deviceTypeCombo = new JComboBox<>(new String[]{
+            "LIGHT", "THERMOSTAT", "PLUG", "SENSOR"});
+    private final JComboBox<String> deviceVendorCombo = new JComboBox<>(new String[]{
+            "GENERIC", "HUE", "NEST"});
+    private final JTextField deviceNameField = new JTextField();
+    private final JTextField devicePowerField = new JTextField("10");
+
+    private final JTextField ruleIdField = new JTextField();
+    private final JTextField ruleNameField = new JTextField();
+    private final JComboBox<ConditionOperator> ruleOperatorCombo = new JComboBox<>(ConditionOperator.values());
+    private final JSpinner ruleThresholdSpinner = new JSpinner(new SpinnerNumberModel(0.5, 0.0, 100.0, 0.1));
+    private final JComboBox<SensorDevice> ruleSensorCombo = new JComboBox<>();
+    private final JComboBox<LightDevice> ruleLightCombo = new JComboBox<>();
+    private final JTextField scheduleRuleIdField = new JTextField();
+    private final JTextField scheduleClockField = new JTextField("07:30");
+    private final JComboBox<SmartDevice> scheduleDeviceCombo = new JComboBox<>();
 
     private final JSlider brightnessSlider = new JSlider(0, 100, 80);
     private final JSlider sensorSlider = new JSlider(0, 100, 50);
@@ -144,9 +175,13 @@ public class SmartHomeApp extends JFrame {
     private final JTextArea historyArea = new JTextArea();
     private final JTextArea energySummaryArea = new JTextArea();
     private JLabel statusLabel;
+    private JLabel userCardLabel;
     private JLabel overviewMessageLabel;
+    private JLabel groupMessageLabel;
     private JLabel selectedDeviceLabel;
+    private JLabel readingDetailLabel;
     private JLabel brightnessValueLabel;
+    private JLabel sensorLiveLabel;
     private JLabel sensorReadingLabel;
     private JLabel devicesMetric;
     private JLabel roomsMetric;
@@ -165,6 +200,7 @@ public class SmartHomeApp extends JFrame {
     private JButton goOnlineButton;
     private JButton enableRuleButton;
     private JButton disableRuleButton;
+    private JButton switchUserButton;
 
     public static void main(String[] args) {
         try {
@@ -172,11 +208,26 @@ public class SmartHomeApp extends JFrame {
         } catch (Exception ignored) {
             // The system look-and-feel is a nicety; the app runs with the default if unavailable.
         }
-        SwingUtilities.invokeLater(() -> new SmartHomeApp(DemoData.build()).setVisible(true));
+        SwingUtilities.invokeLater(() -> {
+            DemoData.Result demo = DemoData.build();
+            User signedInUser = showLoginDialog(demo);
+            if (signedInUser == null) {
+                return; // The user cancelled sign-in; nothing else should start.
+            }
+            new SmartHomeApp(demo, signedInUser).setVisible(true);
+        });
     }
 
+    /** Convenience constructor used by automated smoke tests. */
     public SmartHomeApp(DemoData.Result demo) {
+        this(demo, demo.getOwner());
+    }
+
+    public SmartHomeApp(DemoData.Result demo, User initialUser) {
         applyDemo(demo);
+        if (initialUser != null && demo.getHouse().getRole(initialUser.getUser_id()) != null) {
+            this.currentUser = initialUser;
+        }
         initComponents();
 
         setTitle("SmartHome Control Center");
@@ -191,17 +242,156 @@ public class SmartHomeApp extends JFrame {
         add(buildStatusBar(), BorderLayout.SOUTH);
 
         refreshAll();
-        setStatus("Ready - simulated household loaded.");
+        setStatus("Signed in as " + currentUser.getUser_name() + " (" + roleOf(currentUser) + ").");
     }
 
     // ---------- Construction ----------
 
     private void applyDemo(DemoData.Result data) {
+        applyDemo(data, data.getOwner());
+    }
+
+    private void applyDemo(DemoData.Result data, User activeUser) {
         this.demo = data;
-        this.currentUser = data.getOwner();
+        this.currentUser = activeUser;
         this.house = data.getHouse();
         this.sensor = data.getSensor();
         this.selectedDevice = null;
+    }
+
+    private void refreshIdentityCard() {
+        if (userCardLabel == null) {
+            return;
+        }
+        userCardLabel.setText("<html><b>" + currentUser.getUser_name()
+                + "</b><br/><font color='#9CB2D6'>" + roleOf(currentUser) + "</font></html>");
+    }
+
+    private void switchActiveUser() {
+        User target = (User) activeUserCombo.getSelectedItem();
+        if (target == null) {
+            showError("Select an account to switch to.");
+            return;
+        }
+        if (target.equals(currentUser)) {
+            setStatus("Already acting as " + target.getUser_name() + ".");
+            return;
+        }
+
+        JPasswordField password = new JPasswordField();
+        JPanel panel = new JPanel(new BorderLayout(6, 6));
+        panel.add(new JLabel("Password for " + target.getUser_name() + ":"), BorderLayout.NORTH);
+        panel.add(password, BorderLayout.CENTER);
+        int result = JOptionPane.showConfirmDialog(this, panel, "SmartHome sign in",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (result != JOptionPane.OK_OPTION) {
+            activeUserCombo.setSelectedItem(currentUser);
+            return;
+        }
+        if (!target.checkPassword(new String(password.getPassword()))) {
+            activeUserCombo.setSelectedItem(currentUser);
+            showError("Wrong password. Active user was not changed.");
+            return;
+        }
+
+        currentUser = target;
+        refreshIdentityCard();
+        refreshAll();
+        setStatus("Acting as " + target.getUser_name() + " (" + roleOf(target) + ").");
+    }
+
+    private static User showLoginDialog(DemoData.Result demo) {
+        JComboBox<User> accounts = new JComboBox<>();
+        accounts.addItem(demo.getOwner());
+        for (User member : demo.getHouse().getMembers()) {
+            if (!member.equals(demo.getOwner())) {
+                accounts.addItem(member);
+            }
+        }
+        accounts.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                                                          boolean selected, boolean focused) {
+                super.getListCellRendererComponent(list, value, index, selected, focused);
+                if (value instanceof User) {
+                    User user = (User) value;
+                    setText(user.getUser_name() + " (" + demo.getHouse().getRole(user.getUser_id()) + ")");
+                }
+                return this;
+            }
+        });
+
+        JPasswordField password = new JPasswordField(14);
+        JPanel panel = new JPanel(new GridLayout(3, 2, 8, 8));
+        panel.add(new JLabel("Account:"));
+        panel.add(accounts);
+        panel.add(new JLabel("Password:"));
+        panel.add(password);
+        panel.add(new JLabel("<html>Demo passwords:<br>owner = demo123<br>others = pw</html>"));
+        panel.add(new JLabel("Save/Load keeps the whole household graph."));
+
+        Object[] options = {"Sign in", "Create account", "Cancel"};
+        while (true) {
+            int choice = JOptionPane.showOptionDialog(null, panel, "SmartHome sign in",
+                    JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, options, options[0]);
+            if (choice == JOptionPane.CLOSED_OPTION || choice == 2) {
+                return null;
+            }
+            if (choice == 0) {
+                User selected = (User) accounts.getSelectedItem();
+                if (selected == null || !selected.checkPassword(new String(password.getPassword()))) {
+                    JOptionPane.showMessageDialog(null, "Invalid password. Try again.",
+                            "SmartHome", JOptionPane.ERROR_MESSAGE);
+                    password.setText("");
+                    continue;
+                }
+                return selected;
+            }
+
+            User created = showCreateAccountDialog(demo.getHouse());
+            if (created != null) {
+                accounts.addItem(created);
+                accounts.setSelectedItem(created);
+                password.setText("");
+                JOptionPane.showMessageDialog(null,
+                        "Account created for " + created.getUser_name() + ". Enter its password to sign in.",
+                        "SmartHome", JOptionPane.INFORMATION_MESSAGE);
+            }
+        }
+    }
+
+    private static User showCreateAccountDialog(House house) {
+        JTextField name = new JTextField();
+        JTextField email = new JTextField();
+        JPasswordField password = new JPasswordField();
+        JComboBox<House.Role> role = new JComboBox<>(new House.Role[]{
+                House.Role.Member, House.Role.Guest, House.Role.Admin});
+        JPanel panel = new JPanel(new GridLayout(4, 2, 8, 8));
+        panel.add(new JLabel("Username:"));
+        panel.add(name);
+        panel.add(new JLabel("Email:"));
+        panel.add(email);
+        panel.add(new JLabel("Password:"));
+        panel.add(password);
+        panel.add(new JLabel("Household role:"));
+        panel.add(role);
+
+        int result = JOptionPane.showConfirmDialog(null, panel, "Create a SmartHome account",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (result != JOptionPane.OK_OPTION) {
+            return null;
+        }
+        try {
+            User user = new User(name.getText().trim(), email.getText().trim(),
+                    new String(password.getPassword()));
+            if (!house.addMember(user, (House.Role) role.getSelectedItem())) {
+                throw new IllegalArgumentException("That account could not be added to the household.");
+            }
+            return user;
+        } catch (IllegalArgumentException ex) {
+            JOptionPane.showMessageDialog(null, ex.getMessage(), "SmartHome", JOptionPane.ERROR_MESSAGE);
+            return null;
+        }
     }
 
     private void initComponents() {
@@ -281,26 +471,37 @@ public class SmartHomeApp extends JFrame {
 
         sidebar.add(top, BorderLayout.CENTER);
 
-        JLabel userCard = new JLabel("<html><b>" + currentUser.getUser_name()
-                + "</b><br/><font color='#9CB2D6'>" + roleOf(currentUser) + "</font></html>");
-        userCard.setFont(FONT);
-        userCard.setForeground(CARD);
-        userCard.setBorder(BorderFactory.createEmptyBorder(14, 18, 14, 18));
-        sidebar.add(userCard, BorderLayout.NORTH);
+        userCardLabel = new JLabel();
+        userCardLabel.setFont(FONT);
+        userCardLabel.setForeground(CARD);
+        userCardLabel.setBorder(BorderFactory.createEmptyBorder(14, 18, 14, 18));
+        sidebar.add(userCardLabel, BorderLayout.NORTH);
+        refreshIdentityCard();
 
-        JPanel bottom = new JPanel(new GridLayout(3, 1, 8, 8));
+        JPanel bottom = new JPanel(new GridLayout(4, 1, 8, 8));
         bottom.setOpaque(false);
         bottom.setBorder(BorderFactory.createEmptyBorder(8, 18, 22, 18));
+
+        JPanel identityRow = new JPanel(new BorderLayout(4, 4));
+        identityRow.setOpaque(false);
+        identityRow.add(activeUserCombo, BorderLayout.CENTER);
+        switchUserButton = smallButton("Switch user", NAVY_LIGHT, CARD);
+        switchUserButton.addActionListener(event -> switchActiveUser());
+        identityRow.add(switchUserButton, BorderLayout.SOUTH);
+
         JButton save = smallButton("Save state", NAVY_LIGHT, CARD);
         JButton load = smallButton("Load state", NAVY_LIGHT, CARD);
         JButton reset = smallButton("Reset demo", NAVY_LIGHT, CARD);
         save.addActionListener(event -> saveState());
         load.addActionListener(event -> loadState());
         reset.addActionListener(event -> {
-            applyDemo(DemoData.build());
+            DemoData.Result freshDemo = DemoData.build();
+            applyDemo(freshDemo, freshDemo.getOwner());
+            scheduleTimeField.setText(String.valueOf(demo.getDemoDueMillis()));
             refreshAll();
-            setStatus("Demo household reset.");
+            setStatus("Demo household reset and signed in as owner.");
         });
+        bottom.add(identityRow);
         bottom.add(save);
         bottom.add(load);
         bottom.add(reset);
@@ -385,9 +586,10 @@ public class SmartHomeApp extends JFrame {
         metrics.add(metricCard("Live power", wattsMetric));
         outer.add(metrics, BorderLayout.NORTH);
 
-        JPanel lower = new JPanel(new GridLayout(2, 1, 14, 14));
+        JPanel lower = new JPanel(new GridLayout(3, 1, 14, 14));
         lower.setOpaque(false);
         lower.add(buildRoomActions());
+        lower.add(buildGroupActions());
         lower.add(buildSceneActions());
         outer.add(lower, BorderLayout.CENTER);
         return outer;
@@ -417,20 +619,43 @@ public class SmartHomeApp extends JFrame {
         return panel;
     }
 
-    private JPanel buildSceneActions() {
+    private JPanel buildGroupActions() {
         JPanel panel = whitePanel(new BorderLayout(10, 10));
-        panel.add(sectionLabel("Reusable scenes"), BorderLayout.NORTH);
+        panel.add(sectionLabel("Nested groups (Composite)"), BorderLayout.NORTH);
         JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 6));
         row.setOpaque(false);
-        row.add(mutedLabel("Good Night applies three stored commands through House."));
-        JButton applyScene = primary("Apply Good Night");
+        row.add(mutedLabel("Group:"));
+        row.add(groupCombo);
+        JButton groupOn = primary("Turn group ON");
+        JButton groupOff = secondary("Turn group OFF");
+        groupOn.addActionListener(event -> applyGroupAction(true));
+        groupOff.addActionListener(event -> applyGroupAction(false));
+        row.add(groupOn);
+        row.add(groupOff);
+        panel.add(row, BorderLayout.CENTER);
+
+        groupMessageLabel = mutedLabel("Living Zone contains a child Lighting group and the TV plug.");
+        groupMessageLabel.setBorder(BorderFactory.createEmptyBorder(0, 4, 4, 4));
+        panel.add(groupMessageLabel, BorderLayout.SOUTH);
+        return panel;
+    }
+
+    private JPanel buildSceneActions() {
+        JPanel panel = whitePanel(new BorderLayout(10, 10));
+        panel.add(sectionLabel("Reusable scenes (Command)"), BorderLayout.NORTH);
+        JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 6));
+        row.setOpaque(false);
+        row.add(mutedLabel("Scene:"));
+        row.add(sceneCombo);
+        JButton applyScene = primary("Apply scene");
         applyScene.addActionListener(event -> {
-            if (demo.getScene() == null || !house.applyScene(demo.getScene().getSceneId())) {
-                showError("The Good Night scene is not available.");
+            Scene scene = (Scene) sceneCombo.getSelectedItem();
+            if (scene == null || !house.applyScene(scene.getSceneId())) {
+                showError("Select an available scene.");
                 return;
             }
-            setStatus("Good Night scene applied.");
-            overviewMessageLabel.setText("Good Night scene applied.");
+            setStatus(scene.getName() + " scene applied.");
+            overviewMessageLabel.setText(scene.getName() + " scene applied.");
             refreshAll();
         });
         row.add(applyScene);
@@ -441,7 +666,7 @@ public class SmartHomeApp extends JFrame {
     // ---------- Devices ----------
 
     private JPanel buildDevices() {
-        JPanel outer = new JPanel(new BorderLayout());
+        JPanel outer = new JPanel(new BorderLayout(0, 10));
         outer.setOpaque(false);
         JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT,
                 tableScroll(deviceTable), buildDeviceControls());
@@ -450,7 +675,31 @@ public class SmartHomeApp extends JFrame {
         split.setBorder(null);
         split.setBackground(BG);
         outer.add(split, BorderLayout.CENTER);
+        outer.add(buildDeviceRegistrationPanel(), BorderLayout.SOUTH);
         return outer;
+    }
+
+    private JPanel buildDeviceRegistrationPanel() {
+        JPanel panel = whitePanel(new BorderLayout(8, 8));
+        panel.setBorder(BorderFactory.createCompoundBorder(
+                cardBorder(), BorderFactory.createEmptyBorder(10, 12, 10, 12)));
+        JPanel fields = new JPanel(new GridLayout(1, 5, 8, 8));
+        fields.setOpaque(false);
+        fields.add(labeledField("Type", deviceTypeCombo));
+        fields.add(labeledField("Vendor", deviceVendorCombo));
+        fields.add(labeledField("Name", deviceNameField));
+        fields.add(labeledField("Power (W)", devicePowerField));
+        fields.add(labeledField("Room", createDeviceRoomCombo));
+        panel.add(fields, BorderLayout.CENTER);
+
+        JButton register = successButton("Register device");
+        register.addActionListener(event -> registerDevice());
+        JPanel footer = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        footer.setOpaque(false);
+        footer.add(mutedLabel("Factory Method creates the device; House registers it (Owner/Admin only)."));
+        footer.add(register);
+        panel.add(footer, BorderLayout.SOUTH);
+        return panel;
     }
 
     private JPanel buildDeviceControls() {
@@ -463,6 +712,8 @@ public class SmartHomeApp extends JFrame {
         selectedDeviceLabel.setFont(FONT_BOLD);
         selectedDeviceLabel.setForeground(TEXT);
         addLeft(panel, selectedDeviceLabel);
+        readingDetailLabel = mutedLabel("No live reading selected");
+        addLeft(panel, readingDetailLabel);
         addLeft(panel, Box.createVerticalStrut(12));
 
         turnOnButton = successButton("Turn ON");

@@ -12,6 +12,7 @@ import Automation_Management.SetLightBrightnessCommand;
 import Automation_Management.SetThermostatTargetCommand;
 import Automation_Management.TurnDeviceOffCommand;
 import Automation_Management.TurnDeviceOnCommand;
+import Devices_Management.DeviceGroup;
 import Devices_Management.LightDevice;
 import Devices_Management.SensorDevice;
 import Devices_Management.SensorType;
@@ -58,6 +59,15 @@ public final class DemoData {
         house.grantGuestRoomAccess(guest, livingRoom.getRoom_id());
         house.grantGuestDeviceAccess(guest, light.getId());
 
+        // Nested Composite group: lighting is a child of the living-zone group.
+        // The same devices also belong to rooms, so House.getAllDevices() de-duplicates by ID.
+        DeviceGroup lighting = new DeviceGroup("Lighting Group");
+        lighting.addDevice(light);
+        DeviceGroup livingZone = new DeviceGroup("Living Zone");
+        livingZone.addGroup(lighting);
+        livingZone.addDevice(plug);
+        house.addGroup(livingZone);
+
         Scene goodNight = new Scene("Good Night");
         goodNight.addCommand("light-off",
                 new TurnDeviceOffCommand(house, owner.getUser_id(), livingRoom.getRoom_id(), light.getId()));
@@ -67,6 +77,16 @@ public final class DemoData {
                 new SetThermostatTargetCommand(house, owner.getUser_id(), livingRoom.getRoom_id(),
                         thermostat.getId(), 22.0));
         house.addScene(goodNight);
+
+        Scene away = new Scene("Away");
+        away.addCommand("away-light-off",
+                new TurnDeviceOffCommand(house, owner.getUser_id(), livingRoom.getRoom_id(), light.getId()));
+        away.addCommand("away-plug-off",
+                new TurnDeviceOffCommand(house, owner.getUser_id(), livingRoom.getRoom_id(), plug.getId()));
+        away.addCommand("away-thermostat",
+                new SetThermostatTargetCommand(house, owner.getUser_id(), livingRoom.getRoom_id(),
+                        thermostat.getId(), 30.0));
+        house.addScene(away);
 
         AutomationEngine engine = house.getAutomationEngine();
         motionSensor.addObserver(engine);
@@ -99,21 +119,28 @@ public final class DemoData {
         house.raiseAlert(new Alert(AlertSeverity.INFO, motionSensor.getId(), motionSensor.getName(),
                 "SYSTEM", null, "Demo household loaded"));
 
-        return new Result(owner, house, motionSensor, goodNight, demoDueMillis);
+        return new Result(owner, house, motionSensor, goodNight, away, demoDueMillis);
     }
 
     public static final class Result {
         private final User owner;
         private final House house;
         private final SensorDevice sensor;
-        private final Scene scene;
+        private final Scene goodNightScene;
+        private final Scene awayScene;
         private final long demoDueMillis;
 
-        public Result(User owner, House house, SensorDevice sensor, Scene scene, long demoDueMillis) {
+        public Result(User owner, House house, SensorDevice sensor, Scene goodNightScene, long demoDueMillis) {
+            this(owner, house, sensor, goodNightScene, null, demoDueMillis);
+        }
+
+        public Result(User owner, House house, SensorDevice sensor, Scene goodNightScene,
+                      Scene awayScene, long demoDueMillis) {
             this.owner = owner;
             this.house = house;
             this.sensor = sensor;
-            this.scene = scene;
+            this.goodNightScene = goodNightScene;
+            this.awayScene = awayScene;
             this.demoDueMillis = demoDueMillis;
         }
 
@@ -129,8 +156,17 @@ public final class DemoData {
             return sensor;
         }
 
+        /** Kept for the original Good Night smoke test. */
         public Scene getScene() {
-            return scene;
+            return goodNightScene;
+        }
+
+        public Scene getGoodNightScene() {
+            return goodNightScene;
+        }
+
+        public Scene getAwayScene() {
+            return awayScene;
         }
 
         public long getDemoDueMillis() {
