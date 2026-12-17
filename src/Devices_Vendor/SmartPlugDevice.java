@@ -1,23 +1,26 @@
 package Devices_Vendor;
 
 public class SmartPlugDevice extends SmartDevice {
-    private boolean plugOn;
+    // No separate plugOn field: use inherited ON/OFF state to avoid conflicting state.
 
     public SmartPlugDevice(String deviceName, boolean isOnline, double powerInWatts) {
         super(deviceName, isOnline, powerInWatts);
-        this.plugOn = false;
     }
 
     public boolean isPlugOn() {
-        return plugOn;
+        return isStatus();
     }
 
     public void setPlugOn(boolean plugOn) {
-        this.plugOn = plugOn;
+        if (plugOn) {
+            turnOn();
+        } else {
+            turnOff();
+        }
     }
 
     @Override
     public String toString() {
-        return super.toString() + ", PlugOn: " + plugOn;
+        return super.toString() + ", PlugOn: " + isPlugOn() + ", CurrentUsage(W): " + getCurrentPowerUsageWatts();
     }
 }

@@ -1,0 +1,56 @@
+package Devices_Vendor;
+
+public class EcoPolicy implements EnergyPolicy {
+    private static final int ECO_BRIGHTNESS = 60;
+    private static final double ECO_TARGET_TEMPERATURE = 28.0;
+
+    @Override
+    public String getName() {
+        return "Eco";
+    }
+
+    @Override
+    public void apply(SmartDevice device) {
+        if (device == null) {
+            return;
+        }
+
+        if (device instanceof LightDevice) {
+            LightDevice light = (LightDevice) device;
+            if (light.isStatus()) {
+                light.setBrightness(ECO_BRIGHTNESS);
+            }
+            return;
+        }
+
+        if (device instanceof ThermostatDevice) {
+            ThermostatDevice thermostat = (ThermostatDevice) device;
+            thermostat.setTargetTemperature(ECO_TARGET_TEMPERATURE);
+            return;
+        }
+
+        // Smart plugs and sensors: no Eco-specific change.
+    }
+
+    @Override
+    public double estimateKwh(SmartDevice device, double hours) {
+        if (hours < 0) {
+            throw new IllegalArgumentException("hours cannot be negative");
+        }
+        if (device == null || !device.isStatus()) {
+            return 0.0;
+        }
+
+        if (device instanceof LightDevice) {
+            LightDevice light = (LightDevice) device;
+            return light.calculateEnergyKwhForBrightness(ECO_BRIGHTNESS, hours);
+        }
+
+        if (device instanceof ThermostatDevice) {
+            ThermostatDevice thermostat = (ThermostatDevice) device;
+            return thermostat.calculateEnergyKwhForTarget(ECO_TARGET_TEMPERATURE, hours);
+        }
+
+        return device.calculateEnergyKwh(hours);
+    }
+}

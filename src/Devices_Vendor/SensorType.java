@@ -2,10 +2,11 @@ package Devices_Vendor;
 
 public enum SensorType {
 
-    HEAT("\u00B0C"),
-    MOTION("Boolean"),
-    LIGHT("Lux"),
-    PRESSURE("hPa");
+    Heat("°C"),
+    Motion("Boolean"),
+    Light("Lux"),
+    Pressure("hPa"),
+    Power("W"); // useful for power/energy monitoring requirement
 
     private final String unit;
 

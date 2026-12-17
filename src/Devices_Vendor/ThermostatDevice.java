@@ -1,23 +1,70 @@
 package Devices_Vendor;
 
 public class ThermostatDevice extends SmartDevice {
-    private double temp;
+    private double targetTemperature;  // setting (user-controlled)
+    private double currentTemperature; // reading (simulated/updated by system)
 
-    public ThermostatDevice(String deviceName, boolean isOnline, double powerInWatts, double temp) {
+    public ThermostatDevice(String deviceName, boolean isOnline, double powerInWatts, double targetTemperature) {
         super(deviceName, isOnline, powerInWatts);
-        this.temp = temp;
+        setTargetTemperature(targetTemperature);
+        this.currentTemperature = targetTemperature; // simple starting point
     }
 
+    @Override
+    public double getCurrentPowerUsageWatts() {
+        if(!isStatus()){
+            return 0.0;
+        }
+        return getPowerInWatts() * calculateLoadFactor(targetTemperature);
+    }
+
+    private double calculateLoadFactor(double givenTargetTemperature) {
+        double difference = Math.abs(givenTargetTemperature - currentTemperature);
+        return 0.3 + Math.min(difference, 10.0) / 10.0 * 0.7;
+    }
+
+    // What-if calculation: uses a proposed target temperature without changing this device.
+    public double calculateEnergyKwhForTarget(double givenTargetTemperature, double hours) {
+        if (hours < 0) {
+            throw new IllegalArgumentException("hours cannot be negative");
+        }
+        if (!isStatus()) {
+            return 0.0;
+        }
+
+        double watts = getPowerInWatts() * calculateLoadFactor(givenTargetTemperature);
+        return (watts * hours) / 1000.0;
+    }
+
+    public double getTargetTemperature() {
+        return targetTemperature;
+    }
+
+    public void setTargetTemperature(double targetTemperature) {
+        this.targetTemperature = targetTemperature;
+    }
+
+    public double getCurrentTemperature() {
+        return currentTemperature;
+    }
+
+    public void updateCurrentTemperature(double currentTemperature) {
+        this.currentTemperature = currentTemperature;
+    }
+
+    // Backward-friendly aliases (can be removed later if you rename usages).
     public double getTemp() {
-        return temp;
+        return targetTemperature;
     }
 
     public void setTemp(double temp) {
-        this.temp = temp;
+        setTargetTemperature(temp);
     }
 
     @Override
     public String toString() {
-        return super.toString() + ", Temperature: " + temp;
+        return super.toString()
+                + ", TargetTemp: " + targetTemperature
+                + ", CurrentTemp: " + currentTemperature;
     }
 }

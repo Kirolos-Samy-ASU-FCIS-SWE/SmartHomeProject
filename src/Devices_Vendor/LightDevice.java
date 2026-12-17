@@ -1,13 +1,36 @@
 package Devices_Vendor;
 
 public class LightDevice extends SmartDevice {
-    private int brightness;
+    private int brightness; // 0-100
     private String colorHex;
 
     public LightDevice(String deviceName, boolean isOnline, double powerInWatts, int brightness, String colorHex) {
         super(deviceName, isOnline, powerInWatts);
-        this.brightness = brightness;
-        this.colorHex = colorHex;
+        setBrightness(brightness);
+        setColorHex(colorHex);
+    }
+    @Override
+    public double getCurrentPowerUsageWatts() {
+        if(!isStatus()){
+            return 0.0;
+        }
+        return getPowerInWatts() * (brightness / 100.0);
+    }
+
+    // What-if calculation: uses a proposed brightness without changing this device.
+    public double calculateEnergyKwhForBrightness(int brightness, double hours) {
+        if (hours < 0) {
+            throw new IllegalArgumentException("hours cannot be negative");
+        }
+        if (brightness < 0 || brightness > 100) {
+            throw new IllegalArgumentException("brightness must be between 0 and 100");
+        }
+        if (!isStatus()) {
+            return 0.0;
+        }
+
+        double watts = getPowerInWatts() * (brightness / 100.0);
+        return (watts * hours) / 1000.0;
     }
 
     public int getBrightness() {
@@ -15,6 +38,9 @@ public class LightDevice extends SmartDevice {
     }
 
     public void setBrightness(int brightness) {
+        if (brightness < 0 || brightness > 100) {
+            throw new IllegalArgumentException("brightness must be between 0 and 100");
+        }
         this.brightness = brightness;
     }
 
@@ -23,6 +49,9 @@ public class LightDevice extends SmartDevice {
     }
 
     public void setColorHex(String colorHex) {
+        if (colorHex == null || colorHex.isBlank()) {
+            throw new IllegalArgumentException("colorHex is required");
+        }
         this.colorHex = colorHex;
     }
 

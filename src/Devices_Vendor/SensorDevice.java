@@ -3,11 +3,16 @@ package Devices_Vendor;
 public class SensorDevice extends SmartDevice {
     private SensorType type;
     private String unit;
+    private Double currentReading; // nullable = no reading yet
 
     public SensorDevice(String deviceName, boolean isOnline, double powerInWatts, SensorType type) {
         super(deviceName, isOnline, powerInWatts);
-        this.type = type;
-        this.unit = (type == null) ? "" : type.getUnit();
+        setType(type);
+        this.currentReading = null;
+    }
+
+    public void updateReading(double value) {
+        this.currentReading = value;
     }
 
     public SensorType getType() {
@@ -15,16 +20,24 @@ public class SensorDevice extends SmartDevice {
     }
 
     public void setType(SensorType type) {
+        if (type == null) {
+            throw new IllegalArgumentException("Sensor type is required");
+        }
         this.type = type;
-        this.unit = (type == null) ? "" : type.getUnit();
+        this.unit = type.getUnit();
     }
 
     public String getUnit() {
         return unit;
     }
 
+    public Double getCurrentReading() {
+        return currentReading;
+    }
+
     @Override
     public String toString() {
-        return super.toString() + ", Type: " + type + ", Unit: " + unit;
+        String readingText = (currentReading == null) ? "N/A" : (currentReading + " " + unit);
+        return super.toString() + ", Type: " + type + ", Reading: " + readingText;
     }
 }
