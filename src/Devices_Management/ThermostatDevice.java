@@ -30,7 +30,10 @@ public class ThermostatDevice extends SmartDevice {
 
     // What-if calculation: uses a proposed target temperature without changing this device.
     public double calculateEnergyKwhForTarget(double givenTargetTemperature, double hours) {
-        if (hours < 0) {
+        if (!Double.isFinite(givenTargetTemperature) || givenTargetTemperature < 5.0 || givenTargetTemperature > 35.0) {
+            throw new IllegalArgumentException("targetTemperature must be between 5 and 35");
+        }
+        if (!Double.isFinite(hours) || hours < 0) {
             throw new IllegalArgumentException("hours cannot be negative");
         }
         if (!isStatus()) {

@@ -25,7 +25,7 @@ public class LightDevice extends SmartDevice {
 
     // What-if calculation: uses a proposed brightness without changing this device.
     public double calculateEnergyKwhForBrightness(int brightness, double hours) {
-        if (hours < 0) {
+        if (!Double.isFinite(hours) || hours < 0) {
             throw new IllegalArgumentException("hours cannot be negative");
         }
         if (brightness < 0 || brightness > 100) {

@@ -2,7 +2,9 @@ package Energy_Management;
 
 import Devices_Management.SmartDevice;
 
-public interface EnergyPolicy {
+import java.io.Serializable;
+
+public interface EnergyPolicy extends Serializable {
     String getName();
 
     // Changes the real device state when the policy is selected.

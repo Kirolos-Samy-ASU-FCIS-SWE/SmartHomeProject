@@ -1,11 +1,15 @@
 package Devices_Management;
 
+import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
-public class Vendor {
+/**
+ * Device catalog vendor. It owns devices but never prints messages.
+ */
+public class Vendor implements Serializable {
     private final String vendorID;
     private final String vendorName;
     private final List<SmartDevice> smartDevices;
@@ -21,9 +25,12 @@ public class Vendor {
 
     public Vendor(String vendorName, List<SmartDevice> smartDevices) {
         this(vendorName);
-        if (smartDevices != null) {
-            for (SmartDevice device : smartDevices) {
-                addSmartDevice(device); // reuse validation + vendor stamping
+        if (smartDevices == null) {
+            throw new IllegalArgumentException("smartDevices is required");
+        }
+        for (SmartDevice device : smartDevices) {
+            if (!addSmartDevice(device)) {
+                throw new IllegalArgumentException("smartDevices contains a duplicate device");
             }
         }
     }
@@ -31,38 +38,37 @@ public class Vendor {
     // Vendor-specific registration/creation methods (simulated devices).
     public LightDevice createLightDevice(String name, boolean isOnline, double watts, int brightness, String colorHex) {
         LightDevice device = new LightDevice(name, isOnline, watts, brightness, colorHex);
-        register(device, "light");
+        register(device);
         return device;
     }
 
     public ThermostatDevice createThermostatDevice(String name, boolean isOnline, double watts, double targetTemp) {
         ThermostatDevice device = new ThermostatDevice(name, isOnline, watts, targetTemp);
-        register(device, "thermostat");
+        register(device);
         return device;
     }
 
     public SmartPlugDevice createSmartPlugDevice(String name, boolean isOnline, double watts) {
         SmartPlugDevice device = new SmartPlugDevice(name, isOnline, watts);
-        register(device, "smart plug");
+        register(device);
         return device;
     }
 
     public SensorDevice createSensorDevice(String name, boolean isOnline, double watts, SensorType type) {
         SensorDevice device = new SensorDevice(name, isOnline, watts, type);
-        register(device, "sensor");
+        register(device);
         return device;
     }
 
-    private void register(SmartDevice device, String kind) {
+    private void register(SmartDevice device) {
         device.setVendorName(this.vendorName);
         addSmartDevice(device);
-        System.out.println("Registered " + kind + " device: " + device.getDeviceName());
     }
 
-    /** Adds a device once; returns false for null or duplicate ID. */
+    /** Adds a device once; returns false for duplicate ID. */
     public boolean addSmartDevice(SmartDevice newSmartDevice) {
         if (newSmartDevice == null) {
-            return false;
+            throw new IllegalArgumentException("newSmartDevice is required");
         }
         for (SmartDevice smartDevice : smartDevices) {
             if (smartDevice.getId().equals(newSmartDevice.getId())) {
@@ -89,21 +95,18 @@ public class Vendor {
     }
 
     public boolean removeSmartDevice(String deviceId) {
-        if (deviceId == null) {
-            return false;
+        if (deviceId == null || deviceId.isBlank()) {
+            throw new IllegalArgumentException("deviceId is required");
         }
         return smartDevices.removeIf(d -> d.getId().equals(deviceId));
     }
 
-    public void displayCatalog() {
-        System.out.println("Vendor Catalog: " + vendorName);
+    public String describeCatalog() {
+        StringBuilder text = new StringBuilder("Vendor Catalog: ").append(vendorName).append(System.lineSeparator());
         for (SmartDevice smartDevice : smartDevices) {
-            System.out.println(smartDevice);
+            text.append(smartDevice).append(System.lineSeparator());
         }
-    }
-
-    public void displaySmartDevices() {
-        displayCatalog();
+        return text.toString();
     }
 
     public List<SmartDevice> getSmartDevices() {

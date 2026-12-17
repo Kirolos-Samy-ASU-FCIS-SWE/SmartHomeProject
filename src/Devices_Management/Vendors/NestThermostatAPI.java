@@ -1,6 +1,8 @@
 package Devices_Management.Vendors;
 
-public class NestThermostatAPI {
+import java.io.Serializable;
+
+public class NestThermostatAPI implements Serializable {
     private String mode = "OFF";
     private double targetCelsius = 22.0;
 

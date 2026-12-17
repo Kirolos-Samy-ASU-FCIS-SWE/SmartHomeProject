@@ -2,25 +2,33 @@ package User_Household;
 
 import Devices_Management.DeviceGroup;
 
+import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
-public class Floor extends DeviceGroup {
+/**
+ * Composite pattern: a floor is a group of rooms.
+ * Invalid required inputs throw; expected rejections return false.
+ */
+public class Floor extends DeviceGroup implements Serializable {
     private final String floor_id;
     private int floor_order;
     private final List<Room> rooms;
 
     public Floor(List<Room> rooms, int floor_order) {
-        // Composite pattern: a floor is a group of rooms.
         super("Floor " + floor_order);
+        if (rooms == null) {
+            throw new IllegalArgumentException("rooms is required");
+        }
         this.floor_id = UUID.randomUUID().toString();
         this.floor_order = floor_order;
-        // Defensive copy so add/remove works even if a fixed-size list was passed in.
-        this.rooms = (rooms == null) ? new ArrayList<>() : new ArrayList<>(rooms);
-        for (Room room : this.rooms) {
-            add(room);
+        this.rooms = new ArrayList<>();
+        for (Room room : rooms) {
+            if (!addRoom(room)) {
+                throw new IllegalArgumentException("rooms contains a duplicate room");
+            }
         }
     }
 
@@ -28,32 +36,29 @@ public class Floor extends DeviceGroup {
         this(new ArrayList<>(), floor_order);
     }
 
-    public void addRoom(Room room) {
+    public boolean addRoom(Room room) {
         if (room == null) {
-            System.out.println("Cannot add a null room.");
-            return;
+            throw new IllegalArgumentException("room is required");
         }
-        if (rooms.contains(room)) {
-            System.out.println("Room: " + room.getRoom_id() + " already exists");
-            return;
+        if (findRoomById(room.getRoom_id()) != null) {
+            return false;
         }
-
         rooms.add(room);
         add(room); // keep the Composite children in sync with the typed list
+        return true;
     }
 
-    public void removeRoom(Room room) {
+    public boolean removeRoom(Room room) {
         if (room == null) {
-            System.out.println("Cannot remove a null room.");
-            return;
+            throw new IllegalArgumentException("room is required");
         }
-        if (!rooms.contains(room)) {
-            System.out.println("Room: " + room.getRoom_id() + " does not exist");
-            return;
+        Room existing = findRoomById(room.getRoom_id());
+        if (existing == null) {
+            return false;
         }
-
-        rooms.remove(room);
-        remove(room);
+        rooms.remove(existing);
+        remove(existing);
+        return true;
     }
 
     public Room findRoomById(String roomId) {
@@ -68,11 +73,13 @@ public class Floor extends DeviceGroup {
         return null;
     }
 
-    public void displayRooms() {
+    public String describeRooms() {
+        StringBuilder text = new StringBuilder();
         for (Room room : rooms) {
-            System.out.println(room.toString());
-            room.displayDevices();
+            text.append(room).append(System.lineSeparator());
+            text.append(room.describeDevices());
         }
+        return text.toString();
     }
 
     public String getFloor_id() {

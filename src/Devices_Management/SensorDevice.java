@@ -1,6 +1,20 @@
 package Devices_Management;
 
-public class SensorDevice extends SmartDevice {
+import Event_Management.AutomationEvent;
+import Event_Management.Observer;
+import Event_Management.Subject;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Sensor device is an event source in the Observer pattern.
+ * Every new reading is published to registered observers.
+ */
+public class SensorDevice extends SmartDevice implements Subject {
+    public static final String SENSOR_READING_EVENT = "SENSOR_READING";
+
+    private final List<Observer> observers = new ArrayList<>();
     private SensorType type;
     private Double currentReading; // nullable = no reading yet
 
@@ -20,6 +34,37 @@ public class SensorDevice extends SmartDevice {
             throw new IllegalArgumentException("reading must be finite");
         }
         this.currentReading = value;
+
+        // Publish after state is updated so observers see the new value.
+        notifyObservers(new AutomationEvent(
+                SENSOR_READING_EVENT,
+                getId(),
+                getName(),
+                value
+        ));
+    }
+
+    @Override
+    public boolean addObserver(Observer observer) {
+        if (observer == null || observers.contains(observer)) {
+            return false;
+        }
+        return observers.add(observer);
+    }
+
+    @Override
+    public boolean removeObserver(Observer observer) {
+        return observer != null && observers.remove(observer);
+    }
+
+    @Override
+    public void notifyObservers(AutomationEvent event) {
+        if (event == null) {
+            return;
+        }
+        for (Observer observer : new ArrayList<>(observers)) {
+            observer.onUpdate(event);
+        }
     }
 
     public SensorType getType() {

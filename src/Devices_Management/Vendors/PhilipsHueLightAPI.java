@@ -1,7 +1,9 @@
 package Devices_Management.Vendors;
 
+import java.io.Serializable;
+
 // Vendor 1: Philips Hue Light (uses switchPower(boolean) & brightness 0-100)
-public class PhilipsHueLightAPI {
+public class PhilipsHueLightAPI implements Serializable {
     private boolean powered;
     private int level = 100;
 

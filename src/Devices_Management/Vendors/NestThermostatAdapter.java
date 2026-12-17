@@ -1,15 +1,22 @@
 package Devices_Management.Vendors;
 
-import Devices_Management.DeviceStatus;
-import Devices_Management.SmartDevice;
-import Devices_Management.Vendors.NestThermostatAPI;
+import Devices_Management.ThermostatDevice;
 
-public class NestThermostatAdapter extends SmartDevice {
+/**
+ * Adapter: exposes a Nest thermostat as the project's ThermostatDevice.
+ * Keeps the vendor API in sync so policies/energy use the normal SmartHome model.
+ */
+public class NestThermostatAdapter extends ThermostatDevice {
     private final NestThermostatAPI nestApi;
 
     public NestThermostatAdapter(String name, double powerInWatts, NestThermostatAPI nestApi) {
-        super(name, powerInWatts);
+        super(name, true, powerInWatts, 24.0);
+        if (nestApi == null) {
+            throw new IllegalArgumentException("nestApi is required");
+        }
         this.nestApi = nestApi;
+        this.nestApi.setTargetCelsius(getTargetTemperature());
+        this.nestApi.setMode("OFF"); // keep vendor state aligned with SmartDevice (starts OFF)
     }
 
     @Override
@@ -17,6 +24,7 @@ public class NestThermostatAdapter extends SmartDevice {
         boolean turnedOn = super.turnOn();
         if (turnedOn) {
             nestApi.setMode("COOL");
+            nestApi.setTargetCelsius(getTargetTemperature());
         }
         return turnedOn;
     }
@@ -30,17 +38,11 @@ public class NestThermostatAdapter extends SmartDevice {
         return turnedOff;
     }
 
-    public void setTemperature(double celsius) {
-        nestApi.setTargetCelsius(celsius);
-    }
-
     @Override
-    public double getPowerWatts() {
-        if ("OFF".equals(nestApi.getMode())) return 0.0;
-        // Lower target temp = more cooling watts
-        if (nestApi.getTargetCelsius() <= 22.0) return 2000.0;
-        if (nestApi.getTargetCelsius() <= 25.0) return 1200.0;
-        return 400.0;
+    public void setTargetTemperature(double targetTemperature) {
+        super.setTargetTemperature(targetTemperature);
+        if (nestApi != null) {
+            nestApi.setTargetCelsius(targetTemperature);
+        }
     }
-
 }

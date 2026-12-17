@@ -1,5 +1,6 @@
 package User_Household;
 
+import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -8,12 +9,14 @@ import java.util.UUID;
 
 /**
  * Account + household owner. This is the single User model used by the project.
+ * Passwords are stored as salted PBKDF2 hashes, never as plain text.
  */
-public class User {
+public class User implements Serializable {
     private final String user_id;
     private final String userName;
     private final String email;
-    private final String password;
+    private final byte[] passwordSalt;
+    private final byte[] passwordHash;
     private final List<House> homes = new ArrayList<>();
 
     // Clear order: (userName, email, password)
@@ -31,11 +34,12 @@ public class User {
         this.user_id = UUID.randomUUID().toString();
         this.userName = userName;
         this.email = email;
-        this.password = password;
+        this.passwordSalt = PasswordHasher.newSalt();
+        this.passwordHash = PasswordHasher.hash(password, passwordSalt);
     }
 
     public boolean checkPassword(String inputPassword) {
-        return inputPassword != null && this.password.equals(inputPassword);
+        return PasswordHasher.verify(inputPassword, passwordSalt, passwordHash);
     }
 
     // Creates a house owned by this user and stores it in the user's homes.
@@ -45,22 +49,25 @@ public class User {
         }
 
         House home = new House(address, this);
-        addHome(home); // duplicate guard below keeps both sides consistent
+        addHome(home); // duplicate guard keeps both sides consistent
         return home;
     }
 
-    public void addHome(House house) {
-        if (house == null || homes.contains(house)) {
-            return;
+    public boolean addHome(House house) {
+        if (house == null) {
+            throw new IllegalArgumentException("house is required");
         }
-        homes.add(house);
+        if (homes.contains(house)) {
+            return false;
+        }
+        return homes.add(house);
     }
 
-    public void removeHome(House house) {
+    public boolean removeHome(House house) {
         if (house == null) {
-            return;
+            throw new IllegalArgumentException("house is required");
         }
-        homes.remove(house);
+        return homes.remove(house);
     }
 
     public House findHomeById(String houseId) {
@@ -92,8 +99,17 @@ public class User {
         return email;
     }
 
+    /** Never expose the stored secret; authentication goes through checkPassword. */
     public String getPassword() {
-        return password;
+        return "********";
+    }
+
+    public byte[] getPasswordSalt() {
+        return passwordSalt.clone();
+    }
+
+    public byte[] getPasswordHash() {
+        return passwordHash.clone();
     }
 
     // Identity is based on user_id (important for membership checks / contains()).

@@ -1,6 +1,8 @@
 # SmartHome Project: Fixes
 
-Each fix has a checkbox and the code to apply. Work through them in order.
+> Historical worksheet. Current implementation status and final verification are in
+> [`docs/Verification.md`](docs/Verification.md). Unchecked boxes below are not necessarily
+> outstanding; some were superseded by the 2026 PDF requirements.
 
 ---
 

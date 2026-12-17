@@ -1,6 +1,8 @@
 package Devices_Management;
 
-public interface Controllable {
+import java.io.Serializable;
+
+public interface Controllable extends Serializable {
     String getId();
     String getName();
     boolean turnOn();

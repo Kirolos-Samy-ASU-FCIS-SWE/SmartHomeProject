@@ -38,7 +38,7 @@ public class ComfortPolicy implements EnergyPolicy {
 
     @Override
     public double estimateKwh(SmartDevice device, double hours) {
-        if (hours < 0) {
+        if (!Double.isFinite(hours) || hours < 0) {
             throw new IllegalArgumentException("hours cannot be negative");
         }
         if (device == null || !device.isStatus()) {

@@ -3,26 +3,34 @@ package User_Household;
 import Devices_Management.DeviceGroup;
 import Devices_Management.SmartDevice;
 
+import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
-public class Room extends DeviceGroup {
+/**
+ * A room is a Composite group of devices. Group actions return failed devices
+ * instead of printing, matching DeviceGroup's failure-reporting style.
+ */
+public class Room extends DeviceGroup implements Serializable {
     private final String room_id;
     private String room_name;
     private final List<SmartDevice> devices;
 
     public Room(List<SmartDevice> devices, String room_name) {
-        // Composite pattern: a room is a group of devices.
         super(room_name);
         this.room_id = UUID.randomUUID().toString();
         setRoom_name(room_name);
-        // Defensive copy so add/remove works even if a fixed-size list (e.g. Arrays.asList) was passed in.
-        this.devices = (devices == null) ? new ArrayList<>() : new ArrayList<>(devices);
-        for (SmartDevice device : this.devices) {
-            add(device);
+        if (devices == null) {
+            throw new IllegalArgumentException("devices is required");
+        }
+        this.devices = new ArrayList<>();
+        for (SmartDevice device : devices) {
+            if (!addDevice(device)) {
+                throw new IllegalArgumentException("devices contains a duplicate device");
+            }
         }
     }
 
@@ -31,46 +39,49 @@ public class Room extends DeviceGroup {
     }
 
     public boolean addDevice(SmartDevice device) {
-        if (device == null || devices.contains(device)) {
+        if (device == null) {
+            throw new IllegalArgumentException("device is required");
+        }
+        if (findDeviceById(device.getDeviceId()) != null) {
             return false;
         }
-
         devices.add(device);
         add(device); // keep the Composite child list in sync
         return true;
     }
 
-    public void removeDevice(SmartDevice device) {
+    public boolean removeDevice(SmartDevice device) {
         if (device == null) {
-            System.out.println("Cannot remove a null device.");
-            return;
+            throw new IllegalArgumentException("device is required");
         }
-        if (!devices.contains(device)) {
-            System.out.println("Device: " + device.getDeviceId() + " does not exist");
-            return;
+        SmartDevice existing = findDeviceById(device.getDeviceId());
+        if (existing == null) {
+            return false;
         }
-
-        devices.remove(device);
-        remove(device);
+        devices.remove(existing);
+        remove(existing);
+        return true;
     }
 
-    // Room-wide action: apply one action to multiple devices.
-    public void turnOnAllDevices() {
+    /** Applies the action to every device and returns the ones that failed. */
+    public List<SmartDevice> turnOnAllDevices() {
+        List<SmartDevice> failed = new ArrayList<>();
         for (SmartDevice device : devices) {
-            boolean turnedOn = device.turnOn();
-            if (!turnedOn) {
-                System.out.println(device.getDeviceName() + " could not be turned ON (offline or fault).");
+            if (!device.turnOn()) {
+                failed.add(device);
             }
         }
+        return Collections.unmodifiableList(failed);
     }
 
-    public void turnOffAllDevices() {
+    public List<SmartDevice> turnOffAllDevices() {
+        List<SmartDevice> failed = new ArrayList<>();
         for (SmartDevice device : devices) {
-            boolean turnedOff = device.turnOff();
-            if (!turnedOff) {
-                System.out.println(device.getDeviceName() + " could not be turned OFF (offline).");
+            if (!device.turnOff()) {
+                failed.add(device);
             }
         }
+        return Collections.unmodifiableList(failed);
     }
 
     public SmartDevice findDeviceById(String deviceId) {
@@ -85,10 +96,12 @@ public class Room extends DeviceGroup {
         return null;
     }
 
-    public void displayDevices() {
+    public String describeDevices() {
+        StringBuilder text = new StringBuilder();
         for (SmartDevice device : devices) {
-            System.out.println(device.toString());
+            text.append(device).append(System.lineSeparator());
         }
+        return text.toString();
     }
 
     public String getRoom_id() {

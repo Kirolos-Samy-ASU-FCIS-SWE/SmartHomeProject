@@ -1,5 +1,20 @@
+import Alert_Management.Alert;
+import Alert_Management.AlertRecord;
+import Alert_Management.AlertSeverity;
+import Automation_Management.ApplyEnergyPolicyCommand;
+import Automation_Management.AutomationEngine;
+import Automation_Management.AutomationRule;
+import Automation_Management.ConditionOperator;
+import Automation_Management.RaiseAlertCommand;
+import Automation_Management.Schedule;
+import Automation_Management.Scene;
+import Automation_Management.SetLightBrightnessCommand;
+import Automation_Management.SetThermostatTargetCommand;
+import Automation_Management.TurnDeviceOffCommand;
+import Automation_Management.TurnDeviceOnCommand;
 import Devices_Management.DeviceFactory;
 import Devices_Management.DeviceGroup;
+import Devices_Management.Creators.DeviceCreator;
 import Devices_Management.LightDevice;
 import Devices_Management.SensorDevice;
 import Devices_Management.SensorType;
@@ -12,11 +27,16 @@ import Energy_Management.ComfortPolicy;
 import Energy_Management.EcoPolicy;
 import Energy_Management.EnergyPolicy;
 import Energy_Management.EnergyReport;
+import GUI.DemoData;
+import Persistence_Management.PersistenceManager;
 import User_Household.Floor;
 import User_Household.House;
 import User_Household.Room;
 import User_Household.User;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.Arrays;
@@ -69,7 +89,7 @@ public class Main {
         check("Existing device removed", vendor.removeSmartDevice(temporaryId));
         check("Missing device removal rejected", !vendor.removeSmartDevice(temporaryId));
         check("Catalog restored to 4", vendor.getSmartDevices().size() == 4);
-        vendor.displayCatalog();
+        System.out.print(vendor.describeCatalog());
 
         // 3. Floors, rooms, composite tree
         printTitle("3. FLOORS / ROOMS / COMPOSITE TREE");
@@ -83,7 +103,7 @@ public class Main {
         check("Device list is read-only", isUnmodifiable(house.getAllDevices()));
         check("Find device by id", house.findDeviceById(light.getId()) == light);
         check("Find room by id", house.findRoomById(livingRoom.getRoom_id()) == livingRoom);
-        house.displayHouse();
+        System.out.print(house.describeHouse());
 
         // 4. Status, faults, group actions
         printTitle("4. DEVICE STATUS / FAULTS / GROUP ACTIONS");
@@ -116,6 +136,28 @@ public class Main {
         check("Offline device reported on group OFF", failedOff.size() == 1);
         check("Online device turned OFF", !onlinePlug.isStatus());
 
+        Room standaloneRoom = new Room("Standalone Fault Room");
+        SmartDevice roomOfflinePlug = new SmartPlugDevice("Room Offline Plug", false, 5.0);
+        check("Room add works", standaloneRoom.addDevice(roomOfflinePlug));
+        check("Room duplicate rejected", !standaloneRoom.addDevice(roomOfflinePlug));
+        List<SmartDevice> roomFailures = standaloneRoom.turnOnAllDevices();
+        check("Room reports failed device", roomFailures.size() == 1 && roomFailures.get(0) == roomOfflinePlug);
+        check("Room remove works", standaloneRoom.removeDevice(roomOfflinePlug));
+        check("Room remove missing device fails", !standaloneRoom.removeDevice(roomOfflinePlug));
+
+        check("House records device fault with permission",
+                house.reportDeviceFault(owner.getUser_id(), livingRoom.getRoom_id(), plug.getId(), "demo fault"));
+        check("Reported fault visible", plug.isHasFault());
+        check("House clears device fault",
+                house.clearDeviceFault(owner.getUser_id(), livingRoom.getRoom_id(), plug.getId()));
+        check("Fault cleared through House", !plug.isHasFault());
+        check("House simulates offline device",
+                house.setDeviceOnline(owner.getUser_id(), livingRoom.getRoom_id(), plug.getId(), false)
+                        && !plug.isOnlineBoolean());
+        check("House restores online device",
+                house.setDeviceOnline(owner.getUser_id(), livingRoom.getRoom_id(), plug.getId(), true)
+                        && plug.isOnlineBoolean());
+
         // 5. Roles and guest permissions
         printTitle("5. ROLES + GUEST PERMISSIONS");
         User member = new User("Member", "member@gmail.com", "pw");
@@ -134,18 +176,173 @@ public class Main {
         check("Guest denied other room", !house.canControlRoom(guest.getUser_id(), hall.getRoom_id()));
         check("Member allowed", house.canControlDevice(member.getUser_id(), livingRoom.getRoom_id(), light.getId()));
 
+        check("Temporary hall grant works", house.grantGuestRoomAccess(guest, hall.getRoom_id()));
+        check("Room/device mismatch denied",
+                !house.setLightBrightness(guest.getUser_id(), hall.getRoom_id(), light.getId(), 50));
+        check("Temporary hall grant revoked", house.revokeGuestRoomAccess(guest, hall.getRoom_id()));
+
         check("Guest can turn device OFF",
                 house.controlDevice(guest.getUser_id(), livingRoom.getRoom_id(), light.getId(), false)
                         && !light.isStatus());
         check("Guest can turn device ON",
                 house.controlDevice(guest.getUser_id(), livingRoom.getRoom_id(), light.getId(), true)
                         && light.isStatus());
+        checkThrowsIllegalState("Guest brightness command on ungranted device denied",
+                () -> new SetLightBrightnessCommand(
+                        house, guest.getUser_id(), livingRoom.getRoom_id(), plug.getId(), 100).execute());
+        checkThrowsIllegalState("Guest ON command on ungranted device denied",
+                () -> new TurnDeviceOnCommand(
+                        house, guest.getUser_id(), livingRoom.getRoom_id(), plug.getId()).execute());
 
         house.changeMemberRole(owner.getUser_id(), member.getUser_id(), House.Role.Admin);
         check("Role change works", house.getRole(member.getUser_id()) == House.Role.Admin);
         house.removeMember(member);
         check("Member removed", house.getRole(member.getUser_id()) == null);
 
+        checkThrows("Null guest rejected", () -> house.grantGuestRoomAccess(null, livingRoom.getRoom_id()));
+        checkThrows("Blank guest room id rejected", () -> house.grantGuestRoomAccess(guest, " "));
+        check("Revoking an ungranted room fails", !house.revokeGuestRoomAccess(guest, hall.getRoom_id()));
+
+        User successor = new User("Successor", "successor@gmail.com", "pw");
+        check("Successor added", house.addMember(successor, House.Role.Member));
+        check("Owner transfer works", house.transferOwnership(owner.getUser_id(), successor.getUser_id()));
+        check("Previous owner became Admin", house.getRole(owner.getUser_id()) == House.Role.Admin);
+        check("New owner assigned", house.getOwner() == successor
+                && house.getRole(successor.getUser_id()) == House.Role.Owner);
+        check("Non-owner cannot transfer", !house.transferOwnership(owner.getUser_id(), successor.getUser_id()));
+        check("Role change to Owner transfers ownership",
+                house.changeMemberRole(successor.getUser_id(), owner.getUser_id(), House.Role.Owner));
+        check("Original owner restored", house.getOwner() == owner
+                && house.getRole(owner.getUser_id()) == House.Role.Owner);
+
+        // 6. Scenes, schedules, Observer and Command integration
+        printTitle("6. SCENES / SCHEDULES / AUTOMATION");
+        Scene goodNight = new Scene("Good Night");
+        check("Scene command added", goodNight.addCommand("living-light-off",
+                new TurnDeviceOffCommand(house, owner.getUser_id(), livingRoom.getRoom_id(), light.getId())));
+        check("Duplicate scene command rejected", !goodNight.addCommand("living-light-off",
+                new TurnDeviceOffCommand(house, owner.getUser_id(), livingRoom.getRoom_id(), light.getId())));
+        goodNight.addCommand("tv-plug-off",
+                new TurnDeviceOffCommand(house, owner.getUser_id(), livingRoom.getRoom_id(), plug.getId()));
+        goodNight.addCommand("thermostat-night", new SetThermostatTargetCommand(
+                house, owner.getUser_id(), livingRoom.getRoom_id(), thermostat.getId(), 22.0));
+
+        check("Scene registered", house.addScene(goodNight));
+        check("Duplicate scene rejected", !house.addScene(goodNight));
+        check("Scene found by id", house.findSceneById(goodNight.getSceneId()) == goodNight);
+        check("Scene applied", house.applyScene(goodNight.getSceneId()));
+        check("Scene turned light OFF", !light.isStatus());
+        check("Scene turned plug OFF", !plug.isStatus());
+        check("Scene set thermostat target", close(thermostat.getTargetTemperature(), 22.0));
+
+        Schedule morning = new Schedule("30 7 * * *", "Africa/Cairo");
+        check("Schedule description", "Every day at 07:30 (Africa/Cairo)".equals(morning.getDescription()));
+        long dueTime = ZonedDateTime.of(2026, 12, 17, 7, 30, 0, 0, ZoneId.of("Africa/Cairo"))
+                .toInstant().toEpochMilli();
+        check("Schedule is due at 07:30", morning.isDue(dueTime));
+        check("Schedule not due one minute later", !morning.isDue(dueTime + 60_000));
+        checkThrows("Bad schedule rejected", () -> new Schedule("bad", "Africa/Cairo"));
+        checkThrows("Invalid timezone rejected", () -> new Schedule("30 7 * * *", "Mars/Olympus"));
+
+        Schedule every15 = Schedule.every(15, ZoneId.of("UTC"));
+        check("Interval schedule description", "Every 15 minutes (UTC)".equals(every15.getDescription()));
+        check("Interval schedule is due on its boundary", every15.isDue(900_000L));
+        check("Interval schedule not due off-boundary", !every15.isDue(900_001L));
+        Schedule once = Schedule.once(Instant.ofEpochMilli(dueTime), ZoneId.of("Africa/Cairo"));
+        check("One-time schedule is due once", once.isDue(dueTime) && !once.isDue(dueTime + 1));
+        checkThrows("Zero interval rejected", () -> Schedule.every(0, ZoneId.of("UTC")));
+        checkThrows("Null one-time instant rejected", () -> Schedule.once(null, ZoneId.of("UTC")));
+
+        AutomationEngine engine = house.getAutomationEngine();
+        check("Sensor accepts Observer", sensor.addObserver(engine));
+        check("Duplicate Observer rejected", !sensor.addObserver(engine));
+        check("Null Observer rejected", !sensor.addObserver(null));
+
+        AutomationRule motionRule = AutomationRule.forEvent(
+                "R-MOTION",
+                "Motion raises brightness",
+                ConditionOperator.GREATER_THAN,
+                0.5,
+                new SetLightBrightnessCommand(
+                        house, owner.getUser_id(), livingRoom.getRoom_id(), light.getId(), 100));
+        check("Event rule registered", engine.registerRule(motionRule));
+        check("Duplicate rule rejected", !engine.registerRule(motionRule));
+        check("Null rule rejected", !engine.registerRule(null));
+
+        restoreNormalState(light, thermostat, plug, sensor);
+        light.setBrightness(30);
+        sensor.updateReading(1.0);
+        check("Observer event triggered rule", light.getBrightness() == 100);
+        check("History records event trigger", engine.getExecutionHistory().size() == 1
+                && engine.getExecutionHistory().get(0).contains("Motion raises brightness"));
+        check("History list is read-only", isUnmodifiable(engine.getExecutionHistory()));
+
+        motionRule.disable();
+        light.setBrightness(30);
+        sensor.updateReading(1.0);
+        check("Disabled rule does not trigger", light.getBrightness() == 30);
+        motionRule.enable();
+        light.setBrightness(30);
+        sensor.updateReading(1.0);
+        check("Re-enabled rule triggers again", light.getBrightness() == 100);
+        motionRule.disable(); // keep later monitoring deterministic
+
+        new ApplyEnergyPolicyCommand(house, new ComfortPolicy()).execute();
+        check("Energy Command applied", "Comfort".equals(house.getActivePolicy().getName())
+                && light.getBrightness() == 100);
+
+        AutomationRule scheduleRule = AutomationRule.forSchedule(
+                "R-SCHEDULE",
+                "Morning plug ON",
+                morning,
+                new TurnDeviceOnCommand(house, owner.getUser_id(), livingRoom.getRoom_id(), plug.getId()));
+        check("Schedule rule registered", engine.registerRule(scheduleRule));
+        plug.turnOff();
+        engine.processSchedules(dueTime);
+        check("Schedule rule executed command", plug.isStatus());
+        check("History records schedule trigger", engine.getExecutionHistory().size() == 3
+                && engine.getExecutionHistory().get(2).contains("Morning plug ON"));
+
+        plug.turnOff();
+        engine.processSchedules(dueTime + 60_000);
+        check("Schedule rule ignored at wrong time", !plug.isStatus());
+        check("Schedule rule history unchanged", engine.getExecutionHistory().size() == 3);
+
+        restoreNormalState(light, thermostat, plug, sensor);
+
+        // 6A. Alerts and Chain of Responsibility
+        printTitle("6A. ALERTS / CHAIN OF RESPONSIBILITY");
+        check("Alert severity is ordered",
+                AlertSeverity.INFO.getRank() < AlertSeverity.WARNING.getRank()
+                        && AlertSeverity.WARNING.getRank() < AlertSeverity.CRITICAL.getRank());
+        Alert infoAlert = new Alert(AlertSeverity.INFO, sensor.getId(), sensor.getName(),
+                "MOTION", 1.0, "Motion detected");
+        Alert warningAlert = new Alert(AlertSeverity.WARNING, thermostat.getId(), thermostat.getName(),
+                "TEMPERATURE", 31.5, "Temperature above comfort range");
+        Alert criticalAlert = new Alert(AlertSeverity.CRITICAL, plug.getId(), plug.getName(),
+                "POWER", 950.0, "Power spike detected");
+
+        check("INFO alert routed", house.raiseAlert(infoAlert));
+        check("WARNING alert routed", house.raiseAlert(warningAlert));
+        check("CRITICAL alert routed", house.raiseAlert(criticalAlert));
+        check("Three alert records stored", house.getAlertHistory().size() == 3);
+        AlertRecord firstRecord = house.getAlertHistory().getRecords().get(0);
+        check("INFO handled by InfoAlertHandler", "InfoAlertHandler".equals(firstRecord.getHandlerName()));
+        check("WARNING handled by WarningAlertHandler",
+                "WarningAlertHandler".equals(house.getAlertHistory().getRecords().get(1).getHandlerName()));
+        check("CRITICAL escalated by CriticalAlertHandler",
+                "Escalated to house owner".equals(house.getAlertHistory().getRecords().get(2).getAction()));
+        check("Alert history is read-only", isUnmodifiable(house.getAlertHistory().getRecords()));
+        checkThrows("Non-finite alert value rejected",
+                () -> new Alert(AlertSeverity.INFO, "s", "Sensor", "READING",
+                        Double.NaN, "Bad reading"));
+
+        RaiseAlertCommand alertCommand = new RaiseAlertCommand(
+                house, new Alert(AlertSeverity.WARNING, light.getId(), light.getName(),
+                "LIGHT", 100.0, "Brightness at maximum"));
+        alertCommand.execute();
+        check("Alert command routed through chain", house.getAlertHistory().size() == 4);
+        check("Alert command describes its action", alertCommand.getDescription().contains("WARNING"));
 
         // 7. Monitoring readings, then restore normal state
         printTitle("7. MONITORING + LIVE READINGS");
@@ -200,25 +397,108 @@ public class Main {
         checkClose("Eco savings", reports.get(1).getSavingsKwh(), 0.10128);
         checkClose("Away savings", reports.get(2).getSavingsKwh(), 3.1248);
         check("Reports stored on house", house.getEnergyReports().size() == 3);
-        house.displayEnergyReports();
+        System.out.print(house.describeEnergyReports());
 
         // 11. Factory / Adapter / Composite smoke test
         printTitle("11. FACTORY + ADAPTER + COMPOSITE");
         DeviceFactory factory = new DeviceFactory();
+        DeviceCreator hueCreator = factory.getCreator("LIGHT", "HUE");
+        check("Factory Method creator found", hueCreator != null);
+        check("Factory Method creates adapter", hueCreator.create("Direct Hue Bulb", 60.0) instanceof LightDevice);
         SmartDevice hueLight = factory.createDevice("LIGHT", "HUE", "Hue Bulb", 60.0);
         SmartDevice nestThermostat = factory.createDevice("THERMOSTAT", "NEST", "Nest Thermostat", 2000.0);
+        SmartDevice genericPlug = factory.createDevice("PLUG", "GENERIC", "Factory Plug", 10.0);
+        SmartDevice factorySensor = factory.createDevice("SENSOR", "GENERIC", "Factory Sensor", 0.5);
         check("Factory created Hue light", "Hue Bulb".equals(hueLight.getName()));
         check("Factory created Nest thermostat", "Nest Thermostat".equals(nestThermostat.getName()));
+        check("Factory created generic plug", genericPlug instanceof SmartPlugDevice);
+        check("Factory created generic sensor", factorySensor instanceof SensorDevice);
+        check("Factory exposes supported combinations", factory.getSupportedCombinations().contains("LIGHT/HUE"));
         checkThrows("Unsupported factory combo rejected",
                 () -> factory.createDevice("PLUG", "HUE", "Unsupported", 10.0));
+        checkThrows("Null factory creator rejected", () -> factory.registerCreator("X", "Y", null));
 
         check("Adapter light turns ON", hueLight.turnOn() && hueLight.isStatus());
         check("Adapter thermostat turns ON", nestThermostat.turnOn() && nestThermostat.isStatus());
 
+        // Adapter + Energy integration: factory-created adapters must react to policies.
+        check("Adapter is LightDevice", hueLight instanceof LightDevice);
+        check("Adapter is ThermostatDevice", nestThermostat instanceof ThermostatDevice);
+        LightDevice adapterLight = (LightDevice) hueLight;
+        ThermostatDevice adapterThermostat = (ThermostatDevice) nestThermostat;
+        adapterThermostat.updateCurrentTemperature(32.0);
+
+        new EcoPolicy().apply(hueLight);
+        new EcoPolicy().apply(nestThermostat);
+        check("Eco policy sets adapter light brightness", adapterLight.getBrightness() == 60);
+        check("Eco policy sets adapter thermostat target", close(adapterThermostat.getTargetTemperature(), 28.0));
+        check("Adapter light energy uses brightness", close(adapterLight.calculateEnergyKwh(HOURS_PER_DAY), 0.864));
+
+        new AwayPolicy().apply(hueLight);
+        new AwayPolicy().apply(nestThermostat);
+        check("Away policy turns adapter light OFF", !hueLight.isStatus());
+        check("Away policy sets adapter thermostat away target", close(adapterThermostat.getTargetTemperature(), 30.0));
+
         DeviceGroup patternGroup = new DeviceGroup("Pattern Demo Group");
         check("Composite added adapter devices", patternGroup.add(hueLight) && patternGroup.add(nestThermostat));
-        check("Composite total power", close(patternGroup.getPowerWatts(), 2060.0));
         check("Composite flatten works", patternGroup.getAllDevicesFlattened().size() == 2);
+        check("Composite power reflects adapter states", close(patternGroup.getPowerWatts(), 880.0));
+
+        // Numeric validation hardening (NaN/Infinity must not pass).
+        checkThrows("NaN hours rejected (device)", () -> hueLight.calculateEnergyKwh(Double.NaN));
+        checkThrows("Infinite hours rejected (house)", () -> house.calculateTotalEnergyKwh(Double.POSITIVE_INFINITY));
+        checkThrows("NaN hours rejected (policy compare)", () -> house.compareEnergyPolicies(Arrays.asList(new EcoPolicy()), Double.NaN));
+        checkThrows("NaN power rejected", () -> new SmartPlugDevice("Bad", true, Double.NaN));
+
+        printTitle("12. PERSISTENCE ROUND TRIP");
+        Path persistenceFile = Path.of(System.getProperty("java.io.tmpdir"),
+                "smarthome-main-serialization.ser");
+        try {
+            Files.deleteIfExists(persistenceFile);
+            check("Users saved", PersistenceManager.saveUsers(List.of(owner), persistenceFile));
+            List<User> loadedUsers = PersistenceManager.loadUsers(persistenceFile);
+            check("One user loaded", loadedUsers.size() == 1);
+            User loadedOwner = loadedUsers.get(0);
+            check("Loaded username preserved", "Kiro123".equals(loadedOwner.getUser_name()));
+            check("Loaded password hash verifies", loadedOwner.checkPassword("123"));
+            check("Password never exposed", "********".equals(loadedOwner.getPassword()));
+            check("Loaded homes preserved", loadedOwner.getHomes().size() == 1);
+            House loadedHouse = loadedOwner.getHomes().get(0);
+            check("Loaded house points back to loaded owner",
+                    loadedHouse.getOwner().equals(loadedOwner));
+            check("Loaded device graph preserved", loadedHouse.getAllDevices().size() == 4);
+            check("Loaded alert history preserved", loadedHouse.getAlertHistory().size() == 4);
+            check("Loaded scenes preserved", loadedHouse.getScenesById().size() == 1);
+        } catch (Exception e) {
+            throw new AssertionError("FAILED: persistence round trip - " + e.getMessage(), e);
+        } finally {
+            try {
+                Files.deleteIfExists(persistenceFile);
+            } catch (Exception ignored) {
+                // Temporary test file cleanup is best-effort.
+            }
+        }
+
+        printTitle("13. GUI DEMO DATA SMOKE TEST");
+        DemoData.Result guiDemo = DemoData.build();
+        House guiHouse = guiDemo.getHouse();
+        check("GUI demo has four devices", guiHouse.getAllDevices().size() == 4);
+        check("GUI demo has three members", guiHouse.getMembers().size() == 3);
+        check("GUI demo scene has three commands", guiDemo.getScene().getCommandCount() == 3);
+        check("GUI demo has three automation rules", guiHouse.getAutomationEngine().getRules().size() == 3);
+        check("GUI demo starts with an alert", guiHouse.getAlertHistory().size() == 1);
+
+        LightDevice guiLight = null;
+        for (SmartDevice device : guiHouse.getAllDevices()) {
+            if ("Living Room Light".equals(device.getName()) && device instanceof LightDevice) {
+                guiLight = (LightDevice) device;
+                break;
+            }
+        }
+        check("GUI demo light found", guiLight != null);
+        guiLight.setBrightness(30);
+        guiDemo.getSensor().updateReading(1.0);
+        check("GUI demo observer/rule works", guiLight.getBrightness() == 100);
 
         printTitle("RESULT");
         System.out.println("All " + checksPassed + " checks passed.");
@@ -316,6 +596,16 @@ public class Main {
             action.run();
             throw new AssertionError("FAILED: " + name + " (expected IllegalArgumentException)");
         } catch (IllegalArgumentException expected) {
+            System.out.println("[PASS] " + name);
+        }
+    }
+
+    private static void checkThrowsIllegalState(String name, Runnable action) {
+        checksPassed++;
+        try {
+            action.run();
+            throw new AssertionError("FAILED: " + name + " (expected IllegalStateException)");
+        } catch (IllegalStateException expected) {
             System.out.println("[PASS] " + name);
         }
     }

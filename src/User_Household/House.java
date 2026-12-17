@@ -1,24 +1,38 @@
 package User_Household;
 
+import Alert_Management.Alert;
+import Alert_Management.AlertHistory;
+import Alert_Management.AlertManager;
+import Automation_Management.AutomationEngine;
+import Automation_Management.Scene;
 import Devices_Management.Controllable;
+import Devices_Management.ControlResult;
 import Devices_Management.DeviceGroup;
+import Devices_Management.LightDevice;
 import Devices_Management.SmartDevice;
+import Devices_Management.ThermostatDevice;
 import Energy_Management.BaselinePolicy;
 import Energy_Management.EnergyPolicy;
 import Energy_Management.EnergyReport;
 
+import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
-public class House extends DeviceGroup {
-    // PDF requires owner/member/guest. Admin is optional (kept for now).
+/**
+ * Household root. It owns membership, rooms/devices, groups, scenes, automation,
+ * alerts and energy policies. It never prints: callers render returned data.
+ */
+public class House extends DeviceGroup implements Serializable {
+    // PDF requires owner/member/guest. Admin is an optional extra.
     public enum Role { Owner, Admin, Member, Guest }
 
     private final String house_id;
@@ -33,8 +47,13 @@ public class House extends DeviceGroup {
     private final Map<String, Set<String>> guestAllowedRoomIds = new HashMap<>();
     private final Map<String, Set<String>> guestAllowedDeviceIds = new HashMap<>();
 
-    // Groups and scenes (nested groups + reusable scene actions).
+    // Groups and scenes (nested groups + reusable Command-backed scenes).
     private final Map<String, DeviceGroup> groupsById = new HashMap<>();
+    private final Map<String, Scene> scenesById = new LinkedHashMap<>();
+
+    // Automation and monitoring.
+    private final AutomationEngine automationEngine = new AutomationEngine();
+    private final AlertManager alertManager = new AlertManager();
 
     // Energy management (Strategy pattern + simulation/reporting).
     // Baseline is separate from Comfort/Eco/Away and is used only for comparison.
@@ -43,10 +62,12 @@ public class House extends DeviceGroup {
     private final List<EnergyReport> energyReports = new ArrayList<>();
 
     public House(String address, User owner) {
-        // Composite pattern: the house is the root group of floors/rooms/devices.
         super("House");
         if (address == null || address.isBlank()) {
             throw new IllegalArgumentException("address is required");
+        }
+        if (owner == null) {
+            throw new IllegalArgumentException("owner is required");
         }
 
         this.house_id = UUID.randomUUID().toString();
@@ -54,9 +75,7 @@ public class House extends DeviceGroup {
         this.owner = owner;
 
         // Owner is automatically registered as a household member with Owner role.
-        if (owner != null) {
-            addMemberInternal(owner, Role.Owner);
-        }
+        addMemberInternal(owner, Role.Owner);
     }
 
     // Convenience constructor when floors are known up front.
@@ -70,150 +89,158 @@ public class House extends DeviceGroup {
         }
     }
 
-    public void addFloor(Floor floor) {
+    // --- Floors ---
+
+    public boolean addFloor(Floor floor) {
         if (floor == null) {
-            System.out.println("Cannot add a null floor.");
-            return;
+            throw new IllegalArgumentException("floor is required");
         }
         if (floors.contains(floor)) {
-            System.out.println("Floor: " + floor.getFloor_id() + " already exists");
-            return;
+            return false;
         }
-
         floors.add(floor);
         add(floor); // Composite child list
+        return true;
     }
 
-    public void removeFloor(Floor floor) {
+    public boolean removeFloor(Floor floor) {
         if (floor == null) {
-            System.out.println("Cannot remove a null floor.");
-            return;
+            throw new IllegalArgumentException("floor is required");
         }
         if (!floors.contains(floor)) {
-            System.out.println("Floor: " + floor.getFloor_id() + " does not exist");
-            return;
+            return false;
         }
-
         floors.remove(floor);
         remove(floor);
+        return true;
     }
 
-    public void displayFloors() {
+    public String describeFloors() {
+        StringBuilder text = new StringBuilder();
         for (Floor floor : floors) {
-            System.out.println(floor.toString());
-            floor.displayRooms();
+            text.append(floor).append(System.lineSeparator());
+            text.append(floor.describeRooms());
         }
+        return text.toString();
     }
+
+    // --- Members and roles ---
 
     // Convenience overload: default role is Member.
-    public void addMember(User member) {
-        addMember(member, Role.Member);
+    public boolean addMember(User member) {
+        return addMember(member, Role.Member);
     }
 
-    public void addMember(User member, Role role) {
-        addMemberInternal(member, (role == null) ? Role.Member : role);
+    public boolean addMember(User member, Role role) {
+        if (role == null) {
+            throw new IllegalArgumentException("role is required");
+        }
+        return addMemberInternal(member, role);
     }
 
-    // Internal helper so constructor and public methods share the same logic.
-    private void addMemberInternal(User member, Role role) {
+    private boolean addMemberInternal(User member, Role role) {
         if (member == null) {
-            System.out.println("Cannot add a null member.");
-            return;
+            throw new IllegalArgumentException("member is required");
         }
         if (role == null) {
-            System.out.println("Cannot add a member without a role.");
-            return;
+            throw new IllegalArgumentException("role is required");
         }
 
         String memberId = member.getUser_id();
         if (memberId == null || memberId.isBlank()) {
-            System.out.println("Cannot add a member without a valid user id.");
-            return;
+            throw new IllegalArgumentException("member must have a valid user id");
         }
 
-        // Prevent duplicate membership in the same house.
+        // Prevent duplicate membership and a second owner by mistake.
         if (membersById.containsKey(memberId)) {
-            System.out.println("User: " + memberId + " already exists");
-            return;
+            return false;
         }
-
-        // Prevent creating a second owner by mistake.
         if (role == Role.Owner && owner != null && !owner.getUser_id().equals(memberId)) {
-            System.out.println("House already has an owner.");
-            return;
+            return false;
         }
 
         membersById.put(memberId, member);
         memberRoles.put(memberId, role);
-
         if (role == Role.Owner) {
             this.owner = member;
         }
 
         // Keep both sides in sync (User also tracks homes).
         member.addHome(this);
+        return true;
     }
 
-    public void changeMemberRole(String actorUserId, String targetUserId, Role newRole) {
+    /** Changes a member's role. Owner promotion goes through transferOwnership. */
+    public boolean changeMemberRole(String actorUserId, String targetUserId, Role newRole) {
+        requireIdentifier(actorUserId, "actorUserId");
+        requireIdentifier(targetUserId, "targetUserId");
+        if (newRole == null) {
+            throw new IllegalArgumentException("newRole is required");
+        }
+
+        if (newRole == Role.Owner) {
+            return transferOwnership(actorUserId, targetUserId);
+        }
+
         Role actorRole = memberRoles.get(actorUserId);
         if (actorRole != Role.Owner && actorRole != Role.Admin) {
-            System.out.println("Only Owner/Admin can change roles.");
-            return;
+            return false;
         }
-        if (targetUserId == null || !membersById.containsKey(targetUserId)) {
-            System.out.println("Target user is not a member of this house.");
-            return;
-        }
-        if (newRole == null) {
-            System.out.println("New role is required.");
-            return;
-        }
-        if (newRole == Role.Owner) {
-            System.out.println("Owner transfer is not supported by this simple method.");
-            return;
+        if (!membersById.containsKey(targetUserId)) {
+            return false;
         }
         if (owner != null && owner.getUser_id().equals(targetUserId)) {
-            System.out.println("Cannot change the owner's role.");
-            return;
+            return false;
         }
 
         memberRoles.put(targetUserId, newRole);
-
-        // If user is no longer a guest, remove guest-only permission lists.
         if (newRole != Role.Guest) {
-            guestAllowedRoomIds.remove(targetUserId);
-            guestAllowedDeviceIds.remove(targetUserId);
+            clearGuestPermissions(targetUserId);
         }
+        return true;
     }
 
-    public void removeMember(User member) {
-        if (member == null) {
-            System.out.println("Cannot remove a null member.");
-            return;
+    /** Only the current owner can transfer ownership to another existing member. */
+    public boolean transferOwnership(String actorUserId, String targetUserId) {
+        requireIdentifier(actorUserId, "actorUserId");
+        requireIdentifier(targetUserId, "targetUserId");
+
+        if (owner == null || !owner.getUser_id().equals(actorUserId)) {
+            return false;
+        }
+        if (!membersById.containsKey(targetUserId)) {
+            return false;
+        }
+        if (targetUserId.equals(owner.getUser_id())) {
+            return false;
         }
 
+        memberRoles.put(actorUserId, Role.Admin);   // previous owner remains Admin
+        memberRoles.put(targetUserId, Role.Owner);
+        owner = membersById.get(targetUserId);
+        clearGuestPermissions(targetUserId);
+        return true;
+    }
+
+    public boolean removeMember(User member) {
+        if (member == null) {
+            throw new IllegalArgumentException("member is required");
+        }
         String memberId = member.getUser_id();
         if (!membersById.containsKey(memberId)) {
-            System.out.println("User: " + memberId + " does not exist");
-            return;
+            return false;
         }
 
         // Owner should not be removed as a normal member.
-        Role currentRole = memberRoles.get(memberId);
-        if (currentRole == Role.Owner) {
-            System.out.println("Cannot remove the house owner.");
-            return;
+        if (memberRoles.get(memberId) == Role.Owner) {
+            return false;
         }
 
         membersById.remove(memberId);
         memberRoles.remove(memberId);
-
-        // Clean up guest-specific permissions if they existed.
-        guestAllowedRoomIds.remove(memberId);
-        guestAllowedDeviceIds.remove(memberId);
-
-        // Keep both sides in sync.
+        clearGuestPermissions(memberId);
         member.removeHome(this);
+        return true;
     }
 
     public Role getRole(String userId) {
@@ -224,78 +251,81 @@ public class House extends DeviceGroup {
         return new ArrayList<>(membersById.values());
     }
 
-    public void displayMembers() {
+    public String describeMembers() {
+        StringBuilder text = new StringBuilder();
         for (User member : membersById.values()) {
-            Role role = memberRoles.get(member.getUser_id());
-            System.out.println(member.toString() + ", Role: " + role);
+            text.append(member).append(", Role: ").append(memberRoles.get(member.getUser_id()))
+                    .append(System.lineSeparator());
         }
+        return text.toString();
     }
 
     // --- Guest permission management (room/device limits) ---
 
-    public void grantGuestRoomAccess(User guest, String roomId) {
-        if (!isGuestMember(guest) || roomId == null || roomId.isBlank()) {
-            System.out.println("Cannot grant room access. User must be a Guest member and roomId must be valid.");
-            return;
+    public boolean grantGuestRoomAccess(User guest, String roomId) {
+        requireUser(guest, "guest");
+        requireIdentifier(roomId, "roomId");
+        if (memberRoles.get(guest.getUser_id()) != Role.Guest) {
+            return false;
         }
-        guestAllowedRoomIds
-                .computeIfAbsent(guest.getUser_id(), k -> new HashSet<>())
-                .add(roomId);
+        if (findRoomById(roomId) == null) {
+            return false;
+        }
+        guestAllowedRoomIds.computeIfAbsent(guest.getUser_id(), k -> new HashSet<>()).add(roomId);
+        return true;
     }
 
-    public void revokeGuestRoomAccess(User guest, String roomId) {
-        if (guest == null || roomId == null) {
-            return;
-        }
+    public boolean revokeGuestRoomAccess(User guest, String roomId) {
+        requireUser(guest, "guest");
+        requireIdentifier(roomId, "roomId");
         Set<String> allowedRooms = guestAllowedRoomIds.get(guest.getUser_id());
-        if (allowedRooms != null) {
-            allowedRooms.remove(roomId);
-            if (allowedRooms.isEmpty()) {
-                guestAllowedRoomIds.remove(guest.getUser_id());
-            }
+        if (allowedRooms == null || !allowedRooms.remove(roomId)) {
+            return false;
         }
+        if (allowedRooms.isEmpty()) {
+            guestAllowedRoomIds.remove(guest.getUser_id());
+        }
+        return true;
     }
 
-    public void grantGuestDeviceAccess(User guest, String deviceId) {
-        if (!isGuestMember(guest) || deviceId == null || deviceId.isBlank()) {
-            System.out.println("Cannot grant device access. User must be a Guest member and deviceId must be valid.");
-            return;
+    public boolean grantGuestDeviceAccess(User guest, String deviceId) {
+        requireUser(guest, "guest");
+        requireIdentifier(deviceId, "deviceId");
+        if (memberRoles.get(guest.getUser_id()) != Role.Guest) {
+            return false;
         }
-        guestAllowedDeviceIds
-                .computeIfAbsent(guest.getUser_id(), k -> new HashSet<>())
-                .add(deviceId);
+        if (findDeviceById(deviceId) == null) {
+            return false;
+        }
+        guestAllowedDeviceIds.computeIfAbsent(guest.getUser_id(), k -> new HashSet<>()).add(deviceId);
+        return true;
     }
 
-    public void revokeGuestDeviceAccess(User guest, String deviceId) {
-        if (guest == null || deviceId == null) {
-            return;
-        }
+    public boolean revokeGuestDeviceAccess(User guest, String deviceId) {
+        requireUser(guest, "guest");
+        requireIdentifier(deviceId, "deviceId");
         Set<String> allowedDevices = guestAllowedDeviceIds.get(guest.getUser_id());
-        if (allowedDevices != null) {
-            allowedDevices.remove(deviceId);
-            if (allowedDevices.isEmpty()) {
-                guestAllowedDeviceIds.remove(guest.getUser_id());
-            }
+        if (allowedDevices == null || !allowedDevices.remove(deviceId)) {
+            return false;
         }
+        if (allowedDevices.isEmpty()) {
+            guestAllowedDeviceIds.remove(guest.getUser_id());
+        }
+        return true;
     }
 
-    // Permission checks (simple and explicit). Other classes/UI can call these later.
+    // Permission checks (simple and explicit). Commands must call these via House.
     public boolean canControlRoom(String userId, String roomId) {
         if (userId == null || roomId == null) {
             return false;
         }
-
         Role role = memberRoles.get(userId);
         if (role == null) {
             return false; // not a member of this house
         }
-
-        // Owner/Admin/Member can control rooms in the house.
         if (role == Role.Owner || role == Role.Admin || role == Role.Member) {
             return true;
         }
-
-        // Guest can control only explicitly allowed rooms.
         Set<String> allowedRooms = guestAllowedRoomIds.get(userId);
         return allowedRooms != null && allowedRooms.contains(roomId);
     }
@@ -304,32 +334,37 @@ public class House extends DeviceGroup {
         if (userId == null || roomId == null || deviceId == null) {
             return false;
         }
-
         Role role = memberRoles.get(userId);
         if (role == null) {
             return false; // not a member of this house
         }
-
-        // Owner/Admin/Member can control devices in the house.
         if (role == Role.Owner || role == Role.Admin || role == Role.Member) {
             return true;
         }
 
         // Guest needs both: allowed room AND allowed device.
-        // (This keeps the "limit rooms and devices" rule explicit.)
         Set<String> allowedRooms = guestAllowedRoomIds.get(userId);
         Set<String> allowedDevices = guestAllowedDeviceIds.get(userId);
-
         boolean roomAllowed = allowedRooms != null && allowedRooms.contains(roomId);
         boolean deviceAllowed = allowedDevices != null && allowedDevices.contains(deviceId);
         return roomAllowed && deviceAllowed;
     }
 
-    private boolean isGuestMember(User user) {
-        if (user == null || user.getUser_id() == null) {
-            return false;
+    private static void requireUser(User user, String name) {
+        if (user == null || user.getUser_id() == null || user.getUser_id().isBlank()) {
+            throw new IllegalArgumentException(name + " is required");
         }
-        return memberRoles.get(user.getUser_id()) == Role.Guest;
+    }
+
+    private void clearGuestPermissions(String userId) {
+        guestAllowedRoomIds.remove(userId);
+        guestAllowedDeviceIds.remove(userId);
+    }
+
+    private static void requireIdentifier(String value, String name) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(name + " is required");
+        }
     }
 
     // --- Lookup helpers (used by enforcement and registration logic) ---
@@ -365,76 +400,179 @@ public class House extends DeviceGroup {
     // --- Enforcement (actual control goes through permission checks) ---
 
     public boolean controlDevice(String userId, String roomId, String deviceId, boolean turnOn) {
+        requireIdentifier(userId, "userId");
+        requireIdentifier(roomId, "roomId");
+        requireIdentifier(deviceId, "deviceId");
+
         if (!canControlDevice(userId, roomId, deviceId)) {
-            System.out.println("Access denied: user cannot control this device.");
             return false;
         }
-
         Room room = findRoomById(roomId);
         if (room == null) {
-            System.out.println("Room not found.");
             return false;
         }
-
         SmartDevice device = room.findDeviceById(deviceId);
         if (device == null) {
-            System.out.println("Device not found in the selected room.");
             return false;
         }
-
         return turnOn ? device.turnOn() : device.turnOff();
     }
 
-    public boolean controlRoom(String userId, String roomId, boolean turnOn) {
-        if (!canControlRoom(userId, roomId)) {
-            System.out.println("Access denied: user cannot control this room.");
-            return false;
-        }
+    /** Room-wide control returns a result object instead of printing. */
+    public ControlResult controlRoom(String userId, String roomId, boolean turnOn) {
+        requireIdentifier(userId, "userId");
+        requireIdentifier(roomId, "roomId");
 
+        if (!canControlRoom(userId, roomId)) {
+            return ControlResult.denied();
+        }
         Room room = findRoomById(roomId);
         if (room == null) {
-            System.out.println("Room not found.");
+            return ControlResult.notFound();
+        }
+        List<SmartDevice> failed = turnOn ? room.turnOnAllDevices() : room.turnOffAllDevices();
+        return ControlResult.success(failed);
+    }
+
+    /** Permission-checked brightness change for scene/rule commands. */
+    public boolean setLightBrightness(String userId, String roomId, String deviceId, int brightness) {
+        requireIdentifier(userId, "userId");
+        requireIdentifier(roomId, "roomId");
+        requireIdentifier(deviceId, "deviceId");
+        if (brightness < 0 || brightness > 100) {
+            throw new IllegalArgumentException("brightness must be between 0 and 100");
+        }
+        if (!canControlDevice(userId, roomId, deviceId)) {
             return false;
         }
-
-        if (turnOn) {
-            room.turnOnAllDevices();
-        } else {
-            room.turnOffAllDevices();
+        // The device must actually belong to the room that was permission-checked.
+        SmartDevice device = findRoomDevice(roomId, deviceId);
+        if (!(device instanceof LightDevice)) {
+            return false;
         }
+        ((LightDevice) device).setBrightness(brightness);
         return true;
+    }
+
+    /** Permission-checked thermostat target change for scene/rule commands. */
+    public boolean setThermostatTarget(String userId, String roomId, String deviceId, double targetTemperature) {
+        requireIdentifier(userId, "userId");
+        requireIdentifier(roomId, "roomId");
+        requireIdentifier(deviceId, "deviceId");
+        if (!Double.isFinite(targetTemperature) || targetTemperature < 5.0 || targetTemperature > 35.0) {
+            throw new IllegalArgumentException("targetTemperature must be between 5 and 35");
+        }
+        if (!canControlDevice(userId, roomId, deviceId)) {
+            return false;
+        }
+        // The device must actually belong to the room that was permission-checked.
+        SmartDevice device = findRoomDevice(roomId, deviceId);
+        if (!(device instanceof ThermostatDevice)) {
+            return false;
+        }
+        ((ThermostatDevice) device).setTargetTemperature(targetTemperature);
+        return true;
+    }
+
+    /** Owner/Admin can mark a device as faulty; expected business failure returns false. */
+    public boolean reportDeviceFault(String userId, String roomId, String deviceId, String message) {
+        requireIdentifier(userId, "userId");
+        requireIdentifier(roomId, "roomId");
+        requireIdentifier(deviceId, "deviceId");
+        if (!canManageDeviceState(userId)) {
+            return false;
+        }
+        SmartDevice device = findRoomDevice(roomId, deviceId);
+        if (device == null) {
+            return false;
+        }
+        device.reportFault(message);
+        return true;
+    }
+
+    /** Owner/Admin can clear a reported fault. */
+    public boolean clearDeviceFault(String userId, String roomId, String deviceId) {
+        requireIdentifier(userId, "userId");
+        requireIdentifier(roomId, "roomId");
+        requireIdentifier(deviceId, "deviceId");
+        if (!canManageDeviceState(userId)) {
+            return false;
+        }
+        SmartDevice device = findRoomDevice(roomId, deviceId);
+        if (device == null) {
+            return false;
+        }
+        device.clearFault();
+        return true;
+    }
+
+    /** Simulates a device going offline/online without physical hardware. */
+    public boolean setDeviceOnline(String userId, String roomId, String deviceId, boolean online) {
+        requireIdentifier(userId, "userId");
+        requireIdentifier(roomId, "roomId");
+        requireIdentifier(deviceId, "deviceId");
+        if (!canManageDeviceState(userId)) {
+            return false;
+        }
+        SmartDevice device = findRoomDevice(roomId, deviceId);
+        if (device == null) {
+            return false;
+        }
+        device.setOnline(online);
+        return true;
+    }
+
+    private boolean canManageDeviceState(String userId) {
+        Role role = memberRoles.get(userId);
+        return role == Role.Owner || role == Role.Admin;
+    }
+
+    private SmartDevice findRoomDevice(String roomId, String deviceId) {
+        Room room = findRoomById(roomId);
+        if (room == null) {
+            return null;
+        }
+        return room.findDeviceById(deviceId);
     }
 
     // --- Device catalog/registration helpers ---
 
     public boolean registerDeviceToRoom(String roomId, SmartDevice device) {
+        requireIdentifier(roomId, "roomId");
         if (device == null) {
-            System.out.println("Cannot register a null device.");
-            return false;
+            throw new IllegalArgumentException("device is required");
         }
         Room room = findRoomById(roomId);
         if (room == null) {
-            System.out.println("Room not found.");
             return false;
         }
-        room.addDevice(device);
-        return true;
+        // Prevent the same physical device (same ID) from being registered twice.
+        if (findDeviceById(device.getDeviceId()) != null) {
+            return false;
+        }
+        return room.addDevice(device);
     }
 
-    public void displayDeviceCatalogStatus() {
+    public String describeDeviceCatalogStatus() {
+        StringBuilder text = new StringBuilder();
         for (Floor floor : floors) {
             for (Room room : floor.getRooms()) {
                 for (SmartDevice device : room.getDevices()) {
-                    System.out.println("Room: " + room.getRoom_name() + " | " + device);
+                    text.append("Room: ").append(room.getRoom_name()).append(" | ")
+                            .append(device).append(System.lineSeparator());
                 }
             }
         }
+        return text.toString();
     }
 
-    // --- Groups and scenes ---
+    // --- Groups, scenes and automation ---
 
     public boolean addGroup(DeviceGroup group) {
-        if (group == null || groupsById.containsKey(group.getGroupID())) {
+        if (group == null) {
+            throw new IllegalArgumentException("group is required");
+        }
+        if (groupsById.containsKey(group.getGroupID())) {
             return false;
         }
         groupsById.put(group.getGroupID(), group);
@@ -459,6 +597,50 @@ public class House extends DeviceGroup {
         return groupsById.get(groupId);
     }
 
+    public boolean addScene(Scene scene) {
+        if (scene == null) {
+            throw new IllegalArgumentException("scene is required");
+        }
+        if (scenesById.containsKey(scene.getSceneId())) {
+            return false;
+        }
+        scenesById.put(scene.getSceneId(), scene);
+        return true;
+    }
+
+    public Scene findSceneById(String sceneId) {
+        if (sceneId == null) {
+            return null;
+        }
+        return scenesById.get(sceneId);
+    }
+
+    public boolean applyScene(String sceneId) {
+        requireIdentifier(sceneId, "sceneId");
+        Scene scene = findSceneById(sceneId);
+        if (scene == null) {
+            return false;
+        }
+        scene.apply();
+        return true;
+    }
+
+    public Map<String, Scene> getScenesById() {
+        return Collections.unmodifiableMap(scenesById);
+    }
+
+    public AutomationEngine getAutomationEngine() {
+        return automationEngine;
+    }
+
+    public boolean raiseAlert(Alert alert) {
+        return alertManager.raiseAlert(alert);
+    }
+
+    public AlertHistory getAlertHistory() {
+        return alertManager.getHistory();
+    }
+
     // --- Energy management (policies + simulation + reports) ---
 
     public List<SmartDevice> getAllDevices() {
@@ -475,16 +657,17 @@ public class House extends DeviceGroup {
     }
 
     public void setActivePolicy(EnergyPolicy policy) {
+        if (policy == null) {
+            throw new IllegalArgumentException("policy is required");
+        }
         this.activePolicy = policy;
     }
 
     // Real state change: this is the only energy method that modifies devices.
     public void applyEnergyPolicy(EnergyPolicy policy) {
         if (policy == null) {
-            System.out.println("Cannot apply a null energy policy.");
-            return;
+            throw new IllegalArgumentException("policy is required");
         }
-
         for (SmartDevice device : getAllDevices()) {
             policy.apply(device);
         }
@@ -493,18 +676,16 @@ public class House extends DeviceGroup {
 
     public void applyActivePolicy() {
         if (activePolicy == null) {
-            System.out.println("No active policy selected.");
-            return;
+            throw new IllegalStateException("No active policy selected.");
         }
         applyEnergyPolicy(activePolicy);
     }
 
     // Real live-state total: uses the device settings as they are right now.
     public double calculateTotalEnergyKwh(double hours) {
-        if (hours < 0) {
+        if (!Double.isFinite(hours) || hours < 0) {
             throw new IllegalArgumentException("Hours cannot be negative.");
         }
-
         double totalKwh = 0.0;
         for (SmartDevice device : getAllDevices()) {
             totalKwh += device.calculateEnergyKwh(hours);
@@ -517,10 +698,9 @@ public class House extends DeviceGroup {
         if (policy == null) {
             throw new IllegalArgumentException("Policy is required.");
         }
-        if (hours < 0) {
+        if (!Double.isFinite(hours) || hours < 0) {
             throw new IllegalArgumentException("Hours cannot be negative.");
         }
-
         double totalKwh = 0.0;
         for (SmartDevice device : getAllDevices()) {
             totalKwh += policy.estimateKwh(device, hours);
@@ -530,23 +710,21 @@ public class House extends DeviceGroup {
 
     // Compares strategies against the independent BaselinePolicy only.
     public List<EnergyReport> compareEnergyPolicies(List<EnergyPolicy> policies, double hours) {
-        List<EnergyReport> reports = new ArrayList<>();
-
-        if (hours < 0) {
+        if (!Double.isFinite(hours) || hours < 0) {
             throw new IllegalArgumentException("Hours cannot be negative.");
         }
         if (policies == null || policies.isEmpty()) {
-            System.out.println("Policies list is required.");
-            return reports;
+            throw new IllegalArgumentException("Policies list is required.");
+        }
+        for (EnergyPolicy policy : policies) {
+            if (policy == null) {
+                throw new IllegalArgumentException("Policies list cannot contain null.");
+            }
         }
 
         double baselineKwh = calculateTotalEnergyKwh(baselinePolicy, hours);
-
+        List<EnergyReport> reports = new ArrayList<>();
         for (EnergyPolicy policy : policies) {
-            if (policy == null) {
-                continue;
-            }
-
             double totalKwh = calculateTotalEnergyKwh(policy, hours);
             reports.add(new EnergyReport(policy.getName(), totalKwh, baselineKwh));
         }
@@ -561,21 +739,22 @@ public class House extends DeviceGroup {
         return Collections.unmodifiableList(energyReports);
     }
 
-    public void displayEnergyReports() {
+    public String describeEnergyReports() {
         if (energyReports.isEmpty()) {
-            System.out.println("No energy reports available.");
-            return;
+            return "No energy reports available." + System.lineSeparator();
         }
-
+        StringBuilder text = new StringBuilder();
         for (EnergyReport report : energyReports) {
-            System.out.println(report);
+            text.append(report).append(System.lineSeparator());
         }
+        return text.toString();
     }
-    // Displays this single house and its contents
-    public void displayHouse() {
-        System.out.println(this.toString());
-        displayFloors();
-        displayMembers();
+
+    public String describeHouse() {
+        StringBuilder text = new StringBuilder(toString()).append(System.lineSeparator());
+        text.append(describeFloors());
+        text.append(describeMembers());
+        return text.toString();
     }
 
     public User getOwner() {

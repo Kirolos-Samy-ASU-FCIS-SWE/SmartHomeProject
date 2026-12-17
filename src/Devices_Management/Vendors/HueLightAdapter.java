@@ -1,14 +1,21 @@
 package Devices_Management.Vendors;
 
-import Devices_Management.DeviceStatus;
-import Devices_Management.SmartDevice;
+import Devices_Management.LightDevice;
 
-public class HueLightAdapter extends SmartDevice {
+/**
+ * Adapter: exposes a Philips Hue light as the project's LightDevice.
+ * Keeps the vendor API in sync so policies/energy use the normal SmartHome model.
+ */
+public class HueLightAdapter extends LightDevice {
     private final PhilipsHueLightAPI hueApi;
 
     public HueLightAdapter(double powerInWatts, String name, PhilipsHueLightAPI hueApi) {
-        super(name,powerInWatts);
+        super(name, true, powerInWatts, 100, "#FFFFFF");
+        if (hueApi == null) {
+            throw new IllegalArgumentException("hueApi is required");
+        }
         this.hueApi = hueApi;
+        this.hueApi.switchPower(false); // keep vendor state aligned with SmartDevice (starts OFF)
     }
 
     @Override
@@ -16,6 +23,7 @@ public class HueLightAdapter extends SmartDevice {
         boolean turnedOn = super.turnOn();
         if (turnedOn) {
             hueApi.switchPower(true);
+            hueApi.adjustDimmer(getBrightness());
         }
         return turnedOn;
     }
@@ -29,15 +37,11 @@ public class HueLightAdapter extends SmartDevice {
         return turnedOff;
     }
 
-    public void setBrightness(int level) {
-        hueApi.adjustDimmer(level);
-
-    }
-
     @Override
-    public double getPowerWatts() {
-        if (!hueApi.isPowered()) return 0.0;
-        // Max 60W scaled by dimmer level
-        return 60.0 * (hueApi.getLevel() / 100.0);
+    public void setBrightness(int brightness) {
+        super.setBrightness(brightness);
+        if (hueApi != null) {
+            hueApi.adjustDimmer(brightness);
+        }
     }
 }

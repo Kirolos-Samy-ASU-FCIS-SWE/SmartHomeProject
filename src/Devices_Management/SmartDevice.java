@@ -27,8 +27,9 @@ public abstract class SmartDevice implements Controllable {
         if (deviceName == null || deviceName.isBlank()) {
             throw new IllegalArgumentException("deviceName is required");
         }
-        if (powerInWatts < 0) {
-            throw new IllegalArgumentException("powerInWatts cannot be negative");
+        // Finite check prevents NaN/Infinity from slipping into energy calculations.
+        if (!Double.isFinite(powerInWatts) || powerInWatts <= 0) {
+            throw new IllegalArgumentException("powerInWatts must be > 0");
         }
 
         this.deviceId = UUID.randomUUID().toString();
@@ -95,7 +96,7 @@ public abstract class SmartDevice implements Controllable {
     }
 
     public double calculateEnergyKwh(double hours) {
-        if (hours < 0) {
+        if (!Double.isFinite(hours) || hours < 0) {
             throw new IllegalArgumentException("hours cannot be negative");
         }
         return (getCurrentPowerUsageWatts() * hours) / 1000.0;

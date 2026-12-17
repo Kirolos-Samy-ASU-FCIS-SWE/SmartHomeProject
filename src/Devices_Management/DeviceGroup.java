@@ -1,11 +1,16 @@
 package Devices_Management;
 
+import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
-public class DeviceGroup implements Controllable {
+/**
+ * Composite pattern: devices and groups share the Controllable interface.
+ * This class performs no printing; callers decide how to present results.
+ */
+public class DeviceGroup implements Controllable, Serializable {
     private final String groupID;
     private String groupName;
     private final List<Controllable> children = new ArrayList<>();
@@ -18,12 +23,11 @@ public class DeviceGroup implements Controllable {
         this.groupName = groupName;
     }
 
-    /**
-     * Composite pattern: a group can contain devices and other groups.
-     * Returns false for null/self/duplicate instead of silently printing.
-     */
     public boolean add(Controllable component) {
-        if (component == null || component == this) {
+        if (component == null) {
+            throw new IllegalArgumentException("component is required");
+        }
+        if (component == this) {
             return false;
         }
         for (Controllable child : children) {
@@ -35,20 +39,29 @@ public class DeviceGroup implements Controllable {
     }
 
     public boolean addDevice(SmartDevice device) {
+        if (device == null) {
+            throw new IllegalArgumentException("device is required");
+        }
         return add(device);
     }
 
     public boolean addGroup(DeviceGroup group) {
+        if (group == null) {
+            throw new IllegalArgumentException("group is required");
+        }
         return add(group);
     }
 
     public boolean remove(Controllable component) {
-        return component != null && children.remove(component);
+        if (component == null) {
+            throw new IllegalArgumentException("component is required");
+        }
+        return children.remove(component);
     }
 
     public boolean removeDevice(String deviceId) {
-        if (deviceId == null) {
-            return false;
+        if (deviceId == null || deviceId.isBlank()) {
+            throw new IllegalArgumentException("deviceId is required");
         }
         boolean removed = children.removeIf(child -> child.getId().equals(deviceId));
         for (Controllable child : children) {
@@ -104,20 +117,15 @@ public class DeviceGroup implements Controllable {
         return groupName;
     }
 
+    /** Composite action: succeeds only when every child action succeeds. */
     @Override
     public boolean turnOn() {
-        for (Controllable child : children) {
-            child.turnOn();
-        }
-        return true;
+        return groupTurnOn().isEmpty();
     }
 
     @Override
     public boolean turnOff() {
-        for (Controllable child : children) {
-            child.turnOff();
-        }
-        return true;
+        return groupTurnOff().isEmpty();
     }
 
     /**
@@ -133,7 +141,7 @@ public class DeviceGroup implements Controllable {
                 failed.add((SmartDevice) child);
             }
         }
-        return failed;
+        return Collections.unmodifiableList(failed);
     }
 
     public List<SmartDevice> groupTurnOff() {
@@ -145,7 +153,7 @@ public class DeviceGroup implements Controllable {
                 failed.add((SmartDevice) child);
             }
         }
-        return failed;
+        return Collections.unmodifiableList(failed);
     }
 
     @Override
@@ -157,16 +165,18 @@ public class DeviceGroup implements Controllable {
         return total;
     }
 
-    public void displaySmartDevices() {
+    public String describeSmartDevices() {
+        StringBuilder text = new StringBuilder();
         for (SmartDevice device : getSmartDevices()) {
-            System.out.println(device);
+            text.append(device).append(System.lineSeparator());
         }
         for (Controllable child : children) {
             if (child instanceof DeviceGroup) {
-                System.out.println("  Child Group: " + child.getName());
-                ((DeviceGroup) child).displaySmartDevices();
+                text.append("  Child Group: ").append(child.getName()).append(System.lineSeparator());
+                text.append(((DeviceGroup) child).describeSmartDevices());
             }
         }
+        return text.toString();
     }
 
     @Override
