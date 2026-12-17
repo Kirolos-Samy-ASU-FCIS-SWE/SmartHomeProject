@@ -1,18 +1,24 @@
-package Devices_Vendor;
+package Devices_Management;
 
 import java.util.Objects;
 import java.util.UUID;
 
-public abstract class SmartDevice {
+public abstract class SmartDevice implements Controllable {
     private final String deviceId;
     private String deviceName;
-    private boolean status;      // ON/OFF
-    private boolean isOnline;    // connection status
-    private boolean hasFault;    // fault status
+    private boolean status;
+    private DeviceStatus onlineStatus;
+    private boolean hasFault;
     private String faultMessage;
-    private double powerInWatts; // rated/simulated power
-    private String vendorName;   // minimal vendor link (vendor-specific integration can grow later)
+    private double powerInWatts;
+    private String vendorName;
 
+    // Constructor used by the adapter/factory classes from the GitHub commit.
+    public SmartDevice(String deviceName, double powerInWatts) {
+        this(deviceName, true, powerInWatts, "Unknown");
+    }
+
+    // Constructor used by our device/catalog/energy code.
     public SmartDevice(String deviceName, boolean isOnline, double powerInWatts) {
         this(deviceName, isOnline, powerInWatts, "Unknown");
     }
@@ -27,7 +33,7 @@ public abstract class SmartDevice {
 
         this.deviceId = UUID.randomUUID().toString();
         this.deviceName = deviceName;
-        this.isOnline = isOnline;
+        this.onlineStatus = isOnline ? DeviceStatus.ONLINE : DeviceStatus.OFFLINE;
         this.powerInWatts = powerInWatts;
         this.vendorName = (vendorName == null || vendorName.isBlank()) ? "Unknown" : vendorName;
         this.status = false; // devices start turned off
@@ -35,17 +41,18 @@ public abstract class SmartDevice {
         this.faultMessage = "";
     }
 
-    // Safe on/off API (keeps rules in one place).
+    @Override
     public boolean turnOn() {
-        if (!isOnline || hasFault) {
+        if (onlineStatus != DeviceStatus.ONLINE || hasFault) {
             return false;
         }
         this.status = true;
         return true;
     }
 
+    @Override
     public boolean turnOff() {
-        if (!isOnline) {
+        if (onlineStatus != DeviceStatus.ONLINE) {
             return false;
         }
         this.status = false;
@@ -53,9 +60,16 @@ public abstract class SmartDevice {
     }
 
     public void setOnline(boolean online) {
-        this.isOnline = online;
+        this.onlineStatus = online ? DeviceStatus.ONLINE : DeviceStatus.OFFLINE;
         if (!online) {
             // Offline devices are treated as not actively running.
+            this.status = false;
+        }
+    }
+
+    public void setOnlineStatus(DeviceStatus onlineStatus) {
+        this.onlineStatus = (onlineStatus == null) ? DeviceStatus.OFFLINE : onlineStatus;
+        if (this.onlineStatus != DeviceStatus.ONLINE) {
             this.status = false;
         }
     }
@@ -63,30 +77,46 @@ public abstract class SmartDevice {
     public void reportFault(String message) {
         this.hasFault = true;
         this.faultMessage = (message == null) ? "" : message;
+        this.onlineStatus = DeviceStatus.FAULT;
         this.status = false; // fail-safe: faulty device stops
     }
 
     public void clearFault() {
         this.hasFault = false;
         this.faultMessage = "";
+        if (this.onlineStatus == DeviceStatus.FAULT) {
+            this.onlineStatus = DeviceStatus.ONLINE;
+        }
     }
 
-    // Simulated current consumption (used later by energy reporting).
+    // Simulated current consumption (used by energy reporting).
     public double getCurrentPowerUsageWatts() {
-        return status ? powerInWatts : 0.0;
+        return status ? getPowerInWatts() : 0.0;
     }
 
-    public double calculateEnergyKwh(double hours){
-        if(hours < 0){
+    public double calculateEnergyKwh(double hours) {
+        if (hours < 0) {
             throw new IllegalArgumentException("hours cannot be negative");
         }
         return (getCurrentPowerUsageWatts() * hours) / 1000.0;
     }
 
+    @Override
+    public String getId() {
+        return deviceId;
+    }
+
+    // Backward-friendly alias for our previous code.
     public String getDeviceId() {
         return deviceId;
     }
 
+    @Override
+    public String getName() {
+        return deviceName;
+    }
+
+    // Backward-friendly alias for our previous code.
     public String getDeviceName() {
         return deviceName;
     }
@@ -95,8 +125,16 @@ public abstract class SmartDevice {
         return status;
     }
 
-    public boolean isOnline() {
-        return isOnline;
+    public void setStatus(boolean status) {
+        this.status = status;
+    }
+
+    public DeviceStatus isOnline() {
+        return onlineStatus;
+    }
+
+    public boolean isOnlineBoolean() {
+        return onlineStatus == DeviceStatus.ONLINE;
     }
 
     public boolean isHasFault() {
@@ -109,6 +147,11 @@ public abstract class SmartDevice {
 
     public double getPowerInWatts() {
         return powerInWatts;
+    }
+
+    @Override
+    public double getPowerWatts() {
+        return getCurrentPowerUsageWatts();
     }
 
     public String getVendorName() {
@@ -138,7 +181,7 @@ public abstract class SmartDevice {
                 + ", Name: " + deviceName
                 + ", Vendor: " + vendorName
                 + ", Status: " + (status ? "ON" : "OFF")
-                + ", Online: " + isOnline
+                + ", Online: " + onlineStatus
                 + ", Fault: " + (hasFault ? ("YES (" + faultMessage + ")") : "NO")
                 + ", RatedPower(W): " + powerInWatts;
     }

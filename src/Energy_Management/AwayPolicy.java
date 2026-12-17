@@ -1,12 +1,13 @@
-package Devices_Vendor;
+package Energy_Management;
 
-public class EcoPolicy implements EnergyPolicy {
-    private static final int ECO_BRIGHTNESS = 60;
-    private static final double ECO_TARGET_TEMPERATURE = 28.0;
+import Devices_Management.*;
+
+public class AwayPolicy implements EnergyPolicy {
+    private static final double AWAY_TARGET_TEMPERATURE = 30.0;
 
     @Override
     public String getName() {
-        return "Eco";
+        return "Away";
     }
 
     @Override
@@ -17,19 +18,23 @@ public class EcoPolicy implements EnergyPolicy {
 
         if (device instanceof LightDevice) {
             LightDevice light = (LightDevice) device;
-            if (light.isStatus()) {
-                light.setBrightness(ECO_BRIGHTNESS);
-            }
+            light.turnOff();
             return;
         }
 
         if (device instanceof ThermostatDevice) {
             ThermostatDevice thermostat = (ThermostatDevice) device;
-            thermostat.setTargetTemperature(ECO_TARGET_TEMPERATURE);
+            thermostat.setTargetTemperature(AWAY_TARGET_TEMPERATURE);
             return;
         }
 
-        // Smart plugs and sensors: no Eco-specific change.
+        if (device instanceof SmartPlugDevice) {
+            SmartPlugDevice plug = (SmartPlugDevice) device;
+            plug.turnOff();
+            return;
+        }
+
+        // Sensors: leave unchanged (monitoring may still be needed while away).
     }
 
     @Override
@@ -42,13 +47,18 @@ public class EcoPolicy implements EnergyPolicy {
         }
 
         if (device instanceof LightDevice) {
-            LightDevice light = (LightDevice) device;
-            return light.calculateEnergyKwhForBrightness(ECO_BRIGHTNESS, hours);
+            // Away = nobody home, so lights should be off.
+            return 0.0;
+        }
+
+        if (device instanceof SmartPlugDevice) {
+            // Away = plug-connected appliances should be off.
+            return 0.0;
         }
 
         if (device instanceof ThermostatDevice) {
             ThermostatDevice thermostat = (ThermostatDevice) device;
-            return thermostat.calculateEnergyKwhForTarget(ECO_TARGET_TEMPERATURE, hours);
+            return thermostat.calculateEnergyKwhForTarget(AWAY_TARGET_TEMPERATURE, hours);
         }
 
         return device.calculateEnergyKwh(hours);

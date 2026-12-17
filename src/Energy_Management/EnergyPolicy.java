@@ -1,4 +1,6 @@
-package Devices_Vendor;
+package Energy_Management;
+
+import Devices_Management.SmartDevice;
 
 public interface EnergyPolicy {
     String getName();

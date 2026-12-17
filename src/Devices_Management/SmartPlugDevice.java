@@ -1,10 +1,15 @@
-package Devices_Vendor;
+package Devices_Management;
 
 public class SmartPlugDevice extends SmartDevice {
     // No separate plugOn field: use inherited ON/OFF state to avoid conflicting state.
 
     public SmartPlugDevice(String deviceName, boolean isOnline, double powerInWatts) {
         super(deviceName, isOnline, powerInWatts);
+    }
+
+    // Constructor used by the GitHub side of the project.
+    public SmartPlugDevice(String deviceName, double powerInWatts) {
+        this(deviceName, true, powerInWatts);
     }
 
     public boolean isPlugOn() {

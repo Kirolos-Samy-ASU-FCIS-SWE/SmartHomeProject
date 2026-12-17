@@ -1,16 +1,18 @@
-import Devices_Vendor.BaselinePolicy;
-import Devices_Vendor.ComfortPolicy;
-import Devices_Vendor.EcoPolicy;
-import Devices_Vendor.AwayPolicy;
-import Devices_Vendor.EnergyPolicy;
-import Devices_Vendor.EnergyReport;
-import Devices_Vendor.LightDevice;
-import Devices_Vendor.SensorDevice;
-import Devices_Vendor.SensorType;
-import Devices_Vendor.SmartDevice;
-import Devices_Vendor.SmartPlugDevice;
-import Devices_Vendor.ThermostatDevice;
-import Devices_Vendor.Vendor;
+import Devices_Management.DeviceFactory;
+import Devices_Management.DeviceGroup;
+import Devices_Management.LightDevice;
+import Devices_Management.SensorDevice;
+import Devices_Management.SensorType;
+import Devices_Management.SmartDevice;
+import Devices_Management.SmartPlugDevice;
+import Devices_Management.ThermostatDevice;
+import Devices_Management.Vendor;
+import Energy_Management.AwayPolicy;
+import Energy_Management.BaselinePolicy;
+import Energy_Management.ComfortPolicy;
+import Energy_Management.EcoPolicy;
+import Energy_Management.EnergyPolicy;
+import Energy_Management.EnergyReport;
 import User_Household.Floor;
 import User_Household.House;
 import User_Household.Room;
@@ -123,11 +125,10 @@ public class Main {
 
         System.out.println();
         for (EnergyReport report : house.getEnergyReports()) {
-            System.out.printf("%s saved %.4f kWh (%.2f%%) vs %s%n",
+            System.out.printf("%s saved %.4f kWh (%.2f%%) vs Normal Baseline%n",
                     report.getPolicyName(),
                     report.getSavingsKwh(),
-                    report.getSavingsPercent(),
-                    report.getBaselineKwh() == baselineKwh ? "Normal Baseline" : "baseline");
+                    report.getSavingsPercent());
         }
 
         printTitle("9. EXTRA BASELINE CLASS TEST");
@@ -137,6 +138,22 @@ public class Main {
                 directBaseline.estimateKwh(livingRoomLight, HOURS_PER_DAY));
         System.out.printf("Direct baseline estimate for thermostat: %.4f kWh%n",
                 directBaseline.estimateKwh(thermostat, HOURS_PER_DAY));
+
+        printTitle("10. GITHUB PATTERNS SMOKE TEST (Factory + Adapter + Composite)");
+        DeviceFactory factory = new DeviceFactory();
+        SmartDevice hueLight = factory.createDevice("LIGHT", "HUE", "Hue Bulb", 60.0);
+        SmartDevice nestThermostat = factory.createDevice("THERMOSTAT", "NEST", "Nest Thermostat", 2000.0);
+
+        hueLight.turnOn();
+        nestThermostat.turnOn();
+
+        DeviceGroup demoGroup = new DeviceGroup("GitHub Pattern Demo Group");
+        demoGroup.add(hueLight);
+        demoGroup.add(nestThermostat);
+
+        System.out.println("Factory/Adapter device: " + hueLight.getName());
+        System.out.println("Factory/Adapter device: " + nestThermostat.getName());
+        System.out.printf("Composite group power: %.2f W%n", demoGroup.getPowerWatts());
     }
 
     private static void testPolicy(House house, EnergyPolicy policy) {

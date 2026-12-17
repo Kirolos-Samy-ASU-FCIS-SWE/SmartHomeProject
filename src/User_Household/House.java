@@ -1,16 +1,17 @@
 package User_Household;
 
-import Devices_Vendor.BaselinePolicy;
-import Devices_Vendor.DeviceGroup;
-import Devices_Vendor.EnergyPolicy;
-import Devices_Vendor.EnergyReport;
-import Devices_Vendor.Scene;
-import Devices_Vendor.SmartDevice;
+import Devices_Management.Controllable;
+import Devices_Management.DeviceGroup;
+import Devices_Management.SmartDevice;
+import Energy_Management.BaselinePolicy;
+import Energy_Management.EnergyPolicy;
+import Energy_Management.EnergyReport;
+import Energy_Management.Scene;
 
 
 import java.util.*;
 
-public class House {
+public class House extends DeviceGroup {
     // PDF requires owner/member/guest. Admin is optional (kept for now).
     public enum Role { Owner, Admin, Member, Guest }
 
@@ -37,6 +38,8 @@ public class House {
     private final List<EnergyReport> energyReports = new ArrayList<>();
 
     public House(String address, User owner) {
+        // Composite pattern: the house is the root group of floors/rooms/devices.
+        super("House");
         if (address == null || address.isBlank()) {
             throw new IllegalArgumentException("address is required");
         }
@@ -55,7 +58,10 @@ public class House {
     public House(String address, User owner, List<Floor> floors) {
         this(address, owner);
         if (floors != null) {
-            this.floors.addAll(floors);
+            // Use addFloor so the typed list and Composite children stay in sync.
+            for (Floor floor : floors) {
+                addFloor(floor);
+            }
         }
     }
 
@@ -66,9 +72,11 @@ public class House {
         }
         if (floors.contains(floor)) {
             System.out.println("Floor: " + floor.getFloor_id() + " already exists");
-        } else {
-            floors.add(floor);
+            return;
         }
+
+        floors.add(floor);
+        add(floor); // Composite child list
     }
 
     public void removeFloor(Floor floor) {
@@ -76,11 +84,13 @@ public class House {
             System.out.println("Cannot remove a null floor.");
             return;
         }
-        if (floors.contains(floor)) {
-            floors.remove(floor);
-        } else {
+        if (!floors.contains(floor)) {
             System.out.println("Floor: " + floor.getFloor_id() + " does not exist");
+            return;
         }
+
+        floors.remove(floor);
+        remove(floor);
     }
 
     public void displayFloors() {
@@ -424,6 +434,17 @@ public class House {
             return;
         }
         groupsById.put(group.getGroupID(), group);
+        // Standalone groups are part of the same Composite tree as floors/rooms.
+        boolean alreadyAttached = false;
+        for (Controllable child : getChildren()) {
+            if (child.getId().equals(group.getId())) {
+                alreadyAttached = true;
+                break;
+            }
+        }
+        if (!alreadyAttached) {
+            add(group);
+        }
     }
 
     public DeviceGroup findGroupById(String groupId) {
@@ -461,13 +482,8 @@ public class House {
     // --- Energy management (policies + simulation + reports) ---
 
     public List<SmartDevice> getAllDevices() {
-        List<SmartDevice> allDevices = new ArrayList<>();
-        for (Floor floor : floors) {
-            for (Room room : floor.getRooms()) {
-                allDevices.addAll(room.getDevices());
-            }
-        }
-        return allDevices;
+        // One source of truth: the Composite tree (house -> floors -> rooms -> devices).
+        return getAllDevicesFlattened();
     }
 
     public EnergyPolicy getBaselinePolicy() {

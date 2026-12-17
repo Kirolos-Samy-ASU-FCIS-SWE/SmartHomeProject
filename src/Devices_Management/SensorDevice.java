@@ -1,4 +1,4 @@
-package Devices_Vendor;
+package Devices_Management;
 
 public class SensorDevice extends SmartDevice {
     private SensorType type;
@@ -9,6 +9,11 @@ public class SensorDevice extends SmartDevice {
         super(deviceName, isOnline, powerInWatts);
         setType(type);
         this.currentReading = null;
+    }
+
+    // Constructor used by the GitHub side of the project.
+    public SensorDevice(String deviceName, double powerInWatts, SensorType type) {
+        this(deviceName, true, powerInWatts, type);
     }
 
     public void updateReading(double value) {

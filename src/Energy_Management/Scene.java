@@ -1,4 +1,10 @@
-package Devices_Vendor;
+package Energy_Management;
+
+import Devices_Management.DeviceGroup;
+import Devices_Management.LightDevice;
+import Devices_Management.SmartDevice;
+import Devices_Management.SmartPlugDevice;
+import Devices_Management.ThermostatDevice;
 
 import java.util.HashMap;
 import java.util.Map;

@@ -1,12 +1,16 @@
-package Devices_Vendor;
+package Energy_Management;
 
-public class ComfortPolicy implements EnergyPolicy {
-    private static final int COMFORT_BRIGHTNESS = 100;
-    private static final double COMFORT_TARGET_TEMPERATURE = 25.0;
+import Devices_Management.LightDevice;
+import Devices_Management.SmartDevice;
+import Devices_Management.ThermostatDevice;
+
+public class EcoPolicy implements EnergyPolicy {
+    private static final int ECO_BRIGHTNESS = 60;
+    private static final double ECO_TARGET_TEMPERATURE = 28.0;
 
     @Override
     public String getName() {
-        return "Comfort";
+        return "Eco";
     }
 
     @Override
@@ -18,18 +22,18 @@ public class ComfortPolicy implements EnergyPolicy {
         if (device instanceof LightDevice) {
             LightDevice light = (LightDevice) device;
             if (light.isStatus()) {
-                light.setBrightness(COMFORT_BRIGHTNESS);
+                light.setBrightness(ECO_BRIGHTNESS);
             }
             return;
         }
 
         if (device instanceof ThermostatDevice) {
             ThermostatDevice thermostat = (ThermostatDevice) device;
-            thermostat.setTargetTemperature(COMFORT_TARGET_TEMPERATURE);
+            thermostat.setTargetTemperature(ECO_TARGET_TEMPERATURE);
             return;
         }
 
-        // Smart plugs and sensors: no comfort-specific change.
+        // Smart plugs and sensors: no Eco-specific change.
     }
 
     @Override
@@ -43,12 +47,12 @@ public class ComfortPolicy implements EnergyPolicy {
 
         if (device instanceof LightDevice) {
             LightDevice light = (LightDevice) device;
-            return light.calculateEnergyKwhForBrightness(COMFORT_BRIGHTNESS, hours);
+            return light.calculateEnergyKwhForBrightness(ECO_BRIGHTNESS, hours);
         }
 
         if (device instanceof ThermostatDevice) {
             ThermostatDevice thermostat = (ThermostatDevice) device;
-            return thermostat.calculateEnergyKwhForTarget(COMFORT_TARGET_TEMPERATURE, hours);
+            return thermostat.calculateEnergyKwhForTarget(ECO_TARGET_TEMPERATURE, hours);
         }
 
         return device.calculateEnergyKwh(hours);

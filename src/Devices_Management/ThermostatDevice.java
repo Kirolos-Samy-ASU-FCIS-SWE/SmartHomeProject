@@ -1,4 +1,4 @@
-package Devices_Vendor;
+package Devices_Management;
 
 public class ThermostatDevice extends SmartDevice {
     private double targetTemperature;  // setting (user-controlled)
@@ -10,9 +10,14 @@ public class ThermostatDevice extends SmartDevice {
         this.currentTemperature = targetTemperature; // simple starting point
     }
 
+    // Constructor used by the GitHub factory/adapter side of the project.
+    public ThermostatDevice(String deviceName, double powerInWatts, double temp) {
+        this(deviceName, true, powerInWatts, temp);
+    }
+
     @Override
     public double getCurrentPowerUsageWatts() {
-        if(!isStatus()){
+        if (!isStatus()) {
             return 0.0;
         }
         return getPowerInWatts() * calculateLoadFactor(targetTemperature);
@@ -52,7 +57,7 @@ public class ThermostatDevice extends SmartDevice {
         this.currentTemperature = currentTemperature;
     }
 
-    // Backward-friendly aliases (can be removed later if you rename usages).
+    // Backward-friendly aliases used by the GitHub EnergyPolicyStrategy classes.
     public double getTemp() {
         return targetTemperature;
     }

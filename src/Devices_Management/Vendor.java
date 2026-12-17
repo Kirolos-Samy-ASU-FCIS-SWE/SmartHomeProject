@@ -1,4 +1,4 @@
-package Devices_Vendor;
+package Devices_Management;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -68,7 +68,7 @@ public class Vendor {
             return null;
         }
         for (SmartDevice smartDevice : smartDevices) {
-            if (smartDevice.getDeviceId().equals(newSmartDevice.getDeviceId())) {
+            if (smartDevice.getId().equals(newSmartDevice.getId())) {
                 System.out.println("SmartDevice already exists");
                 return smartDevice;
             }
@@ -81,7 +81,7 @@ public class Vendor {
         }
 
         smartDevices.add(newSmartDevice);
-        System.out.println("Added SmartDevice " + newSmartDevice.getDeviceName());
+        System.out.println("Added SmartDevice " + newSmartDevice.getName());
         return newSmartDevice;
     }
 
@@ -102,7 +102,7 @@ public class Vendor {
             System.out.println("Device id is missing.");
             return;
         }
-        boolean removed = smartDevices.removeIf(d -> d.getDeviceId().equals(deviceId));
+        boolean removed = smartDevices.removeIf(d -> d.getId().equals(deviceId));
         System.out.println(removed ? "SmartDevice removed from the vendor" : "SmartDevice doesn't exist");
     }
 

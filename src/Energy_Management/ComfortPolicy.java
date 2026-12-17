@@ -1,11 +1,16 @@
-package Devices_Vendor;
+package Energy_Management;
 
-public class AwayPolicy implements EnergyPolicy {
-    private static final double AWAY_TARGET_TEMPERATURE = 30.0;
+import Devices_Management.LightDevice;
+import Devices_Management.SmartDevice;
+import Devices_Management.ThermostatDevice;
+
+public class ComfortPolicy implements EnergyPolicy {
+    private static final int COMFORT_BRIGHTNESS = 100;
+    private static final double COMFORT_TARGET_TEMPERATURE = 25.0;
 
     @Override
     public String getName() {
-        return "Away";
+        return "Comfort";
     }
 
     @Override
@@ -16,23 +21,19 @@ public class AwayPolicy implements EnergyPolicy {
 
         if (device instanceof LightDevice) {
             LightDevice light = (LightDevice) device;
-            light.turnOff();
+            if (light.isStatus()) {
+                light.setBrightness(COMFORT_BRIGHTNESS);
+            }
             return;
         }
 
         if (device instanceof ThermostatDevice) {
             ThermostatDevice thermostat = (ThermostatDevice) device;
-            thermostat.setTargetTemperature(AWAY_TARGET_TEMPERATURE);
+            thermostat.setTargetTemperature(COMFORT_TARGET_TEMPERATURE);
             return;
         }
 
-        if (device instanceof SmartPlugDevice) {
-            SmartPlugDevice plug = (SmartPlugDevice) device;
-            plug.turnOff();
-            return;
-        }
-
-        // Sensors: leave unchanged (monitoring may still be needed while away).
+        // Smart plugs and sensors: no comfort-specific change.
     }
 
     @Override
@@ -45,18 +46,13 @@ public class AwayPolicy implements EnergyPolicy {
         }
 
         if (device instanceof LightDevice) {
-            // Away = nobody home, so lights should be off.
-            return 0.0;
-        }
-
-        if (device instanceof SmartPlugDevice) {
-            // Away = plug-connected appliances should be off.
-            return 0.0;
+            LightDevice light = (LightDevice) device;
+            return light.calculateEnergyKwhForBrightness(COMFORT_BRIGHTNESS, hours);
         }
 
         if (device instanceof ThermostatDevice) {
             ThermostatDevice thermostat = (ThermostatDevice) device;
-            return thermostat.calculateEnergyKwhForTarget(AWAY_TARGET_TEMPERATURE, hours);
+            return thermostat.calculateEnergyKwhForTarget(COMFORT_TARGET_TEMPERATURE, hours);
         }
 
         return device.calculateEnergyKwh(hours);

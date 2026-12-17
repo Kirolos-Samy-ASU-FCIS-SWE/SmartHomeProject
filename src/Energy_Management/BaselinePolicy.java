@@ -1,4 +1,8 @@
-package Devices_Vendor;
+package Energy_Management;
+
+import Devices_Management.LightDevice;
+import Devices_Management.SmartDevice;
+import Devices_Management.ThermostatDevice;
 
 public class BaselinePolicy implements EnergyPolicy {
     private static final int NORMAL_BRIGHTNESS = 100;

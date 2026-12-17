@@ -1,6 +1,7 @@
 package User_Household;
 
-import Devices_Vendor.SmartDevice;
+import Devices_Management.DeviceGroup;
+import Devices_Management.SmartDevice;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -8,22 +9,25 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
-public class Room {
+public class Room extends DeviceGroup {
     private final String room_id;
     private String room_name;
     private final List<SmartDevice> devices;
 
     public Room(List<SmartDevice> devices, String room_name) {
+        // Composite pattern: a room is a group of devices.
+        super(room_name);
         this.room_id = UUID.randomUUID().toString();
         setRoom_name(room_name);
-        // Defensive copy so add/remove works even if a fixed-size list (e.g. Arrays.asList) was passed in
+        // Defensive copy so add/remove works even if a fixed-size list (e.g. Arrays.asList) was passed in.
         this.devices = (devices == null) ? new ArrayList<>() : new ArrayList<>(devices);
+        for (SmartDevice device : this.devices) {
+            add(device);
+        }
     }
 
     public Room(String room_name) {
-        this.room_id = UUID.randomUUID().toString();
-        setRoom_name(room_name);
-        this.devices = new ArrayList<>();
+        this(new ArrayList<>(), room_name);
     }
 
     public void addDevice(SmartDevice device) {
@@ -33,9 +37,11 @@ public class Room {
         }
         if (devices.contains(device)) {
             System.out.println("Device: " + device.getDeviceId() + " already exists");
-        } else {
-            devices.add(device);
+            return;
         }
+
+        devices.add(device);
+        add(device); // keep the Composite child list in sync
     }
 
     public void removeDevice(SmartDevice device) {
@@ -43,11 +49,13 @@ public class Room {
             System.out.println("Cannot remove a null device.");
             return;
         }
-        if (devices.contains(device)) {
-            devices.remove(device);
-        } else {
+        if (!devices.contains(device)) {
             System.out.println("Device: " + device.getDeviceId() + " does not exist");
+            return;
         }
+
+        devices.remove(device);
+        remove(device);
     }
 
     // Room-wide action: apply one action to multiple devices.

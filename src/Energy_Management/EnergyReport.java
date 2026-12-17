@@ -1,4 +1,4 @@
-package Devices_Vendor;
+package Energy_Management;
 
 public class EnergyReport {
     private final String policyName;

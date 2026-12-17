@@ -1,4 +1,4 @@
-package Devices_Vendor;
+package Devices_Management;
 
 public class LightDevice extends SmartDevice {
     private int brightness; // 0-100
@@ -9,9 +9,15 @@ public class LightDevice extends SmartDevice {
         setBrightness(brightness);
         setColorHex(colorHex);
     }
+
+    // Constructor used by the GitHub factory/adapter side of the project.
+    public LightDevice(String deviceName, double powerInWatts, int brightness, String colorHex) {
+        this(deviceName, true, powerInWatts, brightness, colorHex);
+    }
+
     @Override
     public double getCurrentPowerUsageWatts() {
-        if(!isStatus()){
+        if (!isStatus()) {
             return 0.0;
         }
         return getPowerInWatts() * (brightness / 100.0);

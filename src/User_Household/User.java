@@ -4,17 +4,20 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
 
-public class User {
-    private final String user_id;
-    private String userName;
-    private String email;
-    private String password;
+/**
+ * Household-aware User. It extends the GitHub User_Management.User so the basic
+ * identity/password logic is shared, while adding email and home management.
+ */
+public class User extends User_Management.User {
+    private final String email;
     private final List<House> homes = new ArrayList<>();
 
     // Clear order: (userName, email, password)
     public User(String userName, String email, String password) {
+        // GitHub User stores password/email/name; adapt our clearer argument order here.
+        super(password, email, userName);
+
         if (userName == null || userName.isBlank()) {
             throw new IllegalArgumentException("userName is required");
         }
@@ -25,15 +28,7 @@ public class User {
             throw new IllegalArgumentException("password is required");
         }
 
-        this.user_id = UUID.randomUUID().toString();
-        this.userName = userName;
         this.email = email;
-        this.password = password;
-    }
-
-    // Simple account logic (GUI/login screen can use this later).
-    public boolean checkPassword(String inputPassword) {
-        return this.password.equals(inputPassword);
     }
 
     // Creates a house owned by this user and stores it in the user's homes.
@@ -61,11 +56,8 @@ public class User {
         if (house == null) {
             return;
         }
-        // Remove the house if it exists in this user's list.
-        // contains()/remove() use House.equals(), so overriding equals/hashCode matters.
-        if (homes.contains(house)) {
-            homes.remove(house);
-        }
+        // contains()/remove() use House.equals(), so identity stays based on house_id.
+        homes.remove(house);
     }
 
     public House findHomeById(String houseId) {
@@ -85,40 +77,28 @@ public class User {
         return Collections.unmodifiableList(homes);
     }
 
-    public String getUser_id() {
-        return user_id;
-    }
-
-    public String getUser_name() {
-        return userName;
-    }
-
     public String getEmail() {
         return email;
     }
 
-    public String getPassword() {
-        return password;
-    }
-
-    // Identity is based on user_id (important for membership checks / contains()).
+    // Identity is based on the id from User_Management.User (important for contains()).
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
         if (!(o instanceof User)) return false;
         User other = (User) o;
-        return Objects.equals(user_id, other.user_id);
+        return Objects.equals(getUser_id(), other.getUser_id());
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(user_id);
+        return Objects.hash(getUser_id());
     }
 
     @Override
     public String toString() {
-        return "User ID: " + user_id
-                + ", Username: " + userName
+        return "User ID: " + getUser_id()
+                + ", Username: " + getUser_name()
                 + ", Email: " + email
                 + ", No. of homes: " + homes.size();
     }

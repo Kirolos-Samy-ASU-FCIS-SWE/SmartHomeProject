@@ -1,4 +1,4 @@
-package Devices_Vendor;
+package Devices_Management;
 
 public enum SensorType {
 
