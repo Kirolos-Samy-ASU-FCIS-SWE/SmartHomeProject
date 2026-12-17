@@ -55,8 +55,8 @@ public class LightDevice extends SmartDevice {
     }
 
     public void setColorHex(String colorHex) {
-        if (colorHex == null || colorHex.isBlank()) {
-            throw new IllegalArgumentException("colorHex is required");
+        if (colorHex == null || !colorHex.matches("^#[0-9A-Fa-f]{6}$")) {
+            throw new IllegalArgumentException("colorHex must be in #RRGGBB format");
         }
         this.colorHex = colorHex;
     }

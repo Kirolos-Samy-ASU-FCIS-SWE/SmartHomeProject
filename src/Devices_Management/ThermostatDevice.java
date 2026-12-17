@@ -46,6 +46,9 @@ public class ThermostatDevice extends SmartDevice {
     }
 
     public void setTargetTemperature(double targetTemperature) {
+        if (!Double.isFinite(targetTemperature) || targetTemperature < 5.0 || targetTemperature > 35.0) {
+            throw new IllegalArgumentException("targetTemperature must be between 5 and 35");
+        }
         this.targetTemperature = targetTemperature;
     }
 
@@ -54,6 +57,9 @@ public class ThermostatDevice extends SmartDevice {
     }
 
     public void updateCurrentTemperature(double currentTemperature) {
+        if (!Double.isFinite(currentTemperature)) {
+            throw new IllegalArgumentException("currentTemperature must be finite");
+        }
         this.currentTemperature = currentTemperature;
     }
 

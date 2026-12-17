@@ -30,18 +30,14 @@ public class Room extends DeviceGroup {
         this(new ArrayList<>(), room_name);
     }
 
-    public void addDevice(SmartDevice device) {
-        if (device == null) {
-            System.out.println("Cannot add a null device.");
-            return;
-        }
-        if (devices.contains(device)) {
-            System.out.println("Device: " + device.getDeviceId() + " already exists");
-            return;
+    public boolean addDevice(SmartDevice device) {
+        if (device == null || devices.contains(device)) {
+            return false;
         }
 
         devices.add(device);
         add(device); // keep the Composite child list in sync
+        return true;
     }
 
     public void removeDevice(SmartDevice device) {

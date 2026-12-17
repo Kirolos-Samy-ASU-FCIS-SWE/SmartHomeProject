@@ -18,47 +18,45 @@ public class DeviceGroup implements Controllable {
         this.groupName = groupName;
     }
 
-    // Composite pattern: a group can contain devices and other groups.
-    public void add(Controllable component) {
-        if (component == null) {
-            System.out.println("Cannot add a null component.");
-            return;
-        }
-        if (component == this) {
-            System.out.println("A group cannot contain itself.");
-            return;
+    /**
+     * Composite pattern: a group can contain devices and other groups.
+     * Returns false for null/self/duplicate instead of silently printing.
+     */
+    public boolean add(Controllable component) {
+        if (component == null || component == this) {
+            return false;
         }
         for (Controllable child : children) {
             if (child.getId().equals(component.getId())) {
-                System.out.println("Component already exists");
-                return;
+                return false;
             }
         }
-        children.add(component);
+        return children.add(component);
     }
 
-    public void addDevice(SmartDevice device) {
-        add(device);
+    public boolean addDevice(SmartDevice device) {
+        return add(device);
     }
 
-    public void addGroup(DeviceGroup group) {
-        add(group);
+    public boolean addGroup(DeviceGroup group) {
+        return add(group);
     }
 
-    public void remove(Controllable component) {
-        children.remove(component);
+    public boolean remove(Controllable component) {
+        return component != null && children.remove(component);
     }
 
-    public void removeDevice(String deviceId) {
+    public boolean removeDevice(String deviceId) {
         if (deviceId == null) {
-            return;
+            return false;
         }
-        children.removeIf(child -> child.getId().equals(deviceId));
+        boolean removed = children.removeIf(child -> child.getId().equals(deviceId));
         for (Controllable child : children) {
             if (child instanceof DeviceGroup) {
-                ((DeviceGroup) child).removeDevice(deviceId);
+                removed |= ((DeviceGroup) child).removeDevice(deviceId);
             }
         }
+        return removed;
     }
 
     public List<Controllable> getChildren() {
@@ -92,7 +90,7 @@ public class DeviceGroup implements Controllable {
         return groupID;
     }
 
-    // Backward-friendly alias for our previous group code.
+    // Alias kept for the household model.
     public String getGroupID() {
         return groupID;
     }
@@ -120,6 +118,34 @@ public class DeviceGroup implements Controllable {
             child.turnOff();
         }
         return true;
+    }
+
+    /**
+     * Group action that reports which devices failed (offline/fault).
+     * This keeps the caller in control of messaging.
+     */
+    public List<SmartDevice> groupTurnOn() {
+        List<SmartDevice> failed = new ArrayList<>();
+        for (Controllable child : children) {
+            if (child instanceof DeviceGroup) {
+                failed.addAll(((DeviceGroup) child).groupTurnOn());
+            } else if (!child.turnOn()) {
+                failed.add((SmartDevice) child);
+            }
+        }
+        return failed;
+    }
+
+    public List<SmartDevice> groupTurnOff() {
+        List<SmartDevice> failed = new ArrayList<>();
+        for (Controllable child : children) {
+            if (child instanceof DeviceGroup) {
+                failed.addAll(((DeviceGroup) child).groupTurnOff());
+            } else if (!child.turnOff()) {
+                failed.add((SmartDevice) child);
+            }
+        }
+        return failed;
     }
 
     @Override

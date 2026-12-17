@@ -31,58 +31,49 @@ public class Vendor {
     // Vendor-specific registration/creation methods (simulated devices).
     public LightDevice createLightDevice(String name, boolean isOnline, double watts, int brightness, String colorHex) {
         LightDevice device = new LightDevice(name, isOnline, watts, brightness, colorHex);
-        device.setVendorName(this.vendorName);
-        smartDevices.add(device);
-        System.out.println("Registered light device: " + device.getDeviceName());
+        register(device, "light");
         return device;
     }
 
     public ThermostatDevice createThermostatDevice(String name, boolean isOnline, double watts, double targetTemp) {
         ThermostatDevice device = new ThermostatDevice(name, isOnline, watts, targetTemp);
-        device.setVendorName(this.vendorName);
-        smartDevices.add(device);
-        System.out.println("Registered thermostat device: " + device.getDeviceName());
+        register(device, "thermostat");
         return device;
     }
 
     public SmartPlugDevice createSmartPlugDevice(String name, boolean isOnline, double watts) {
         SmartPlugDevice device = new SmartPlugDevice(name, isOnline, watts);
-        device.setVendorName(this.vendorName);
-        smartDevices.add(device);
-        System.out.println("Registered smart plug device: " + device.getDeviceName());
+        register(device, "smart plug");
         return device;
     }
 
     public SensorDevice createSensorDevice(String name, boolean isOnline, double watts, SensorType type) {
         SensorDevice device = new SensorDevice(name, isOnline, watts, type);
-        device.setVendorName(this.vendorName);
-        smartDevices.add(device);
-        System.out.println("Registered sensor device: " + device.getDeviceName());
+        register(device, "sensor");
         return device;
     }
 
-    // Still useful when a device object already exists.
-    public SmartDevice addSmartDevice(SmartDevice newSmartDevice) {
+    private void register(SmartDevice device, String kind) {
+        device.setVendorName(this.vendorName);
+        addSmartDevice(device);
+        System.out.println("Registered " + kind + " device: " + device.getDeviceName());
+    }
+
+    /** Adds a device once; returns false for null or duplicate ID. */
+    public boolean addSmartDevice(SmartDevice newSmartDevice) {
         if (newSmartDevice == null) {
-            System.out.println("Cannot add a null device.");
-            return null;
+            return false;
         }
         for (SmartDevice smartDevice : smartDevices) {
             if (smartDevice.getId().equals(newSmartDevice.getId())) {
-                System.out.println("SmartDevice already exists");
-                return smartDevice;
+                return false;
             }
         }
 
-        // Stamp vendor name so device/catalog shows where it came from.
-        if (newSmartDevice.getVendorName() == null || newSmartDevice.getVendorName().isBlank()
-                || "Unknown".equals(newSmartDevice.getVendorName())) {
+        if ("Unknown".equals(newSmartDevice.getVendorName())) {
             newSmartDevice.setVendorName(this.vendorName);
         }
-
-        smartDevices.add(newSmartDevice);
-        System.out.println("Added SmartDevice " + newSmartDevice.getName());
-        return newSmartDevice;
+        return smartDevices.add(newSmartDevice);
     }
 
     public SmartDevice findDeviceById(String deviceId) {
@@ -97,19 +88,16 @@ public class Vendor {
         return null;
     }
 
-    public void removeSmartDevice(String deviceId) {
+    public boolean removeSmartDevice(String deviceId) {
         if (deviceId == null) {
-            System.out.println("Device id is missing.");
-            return;
+            return false;
         }
-        boolean removed = smartDevices.removeIf(d -> d.getId().equals(deviceId));
-        System.out.println(removed ? "SmartDevice removed from the vendor" : "SmartDevice doesn't exist");
+        return smartDevices.removeIf(d -> d.getId().equals(deviceId));
     }
 
     public void displayCatalog() {
         System.out.println("Vendor Catalog: " + vendorName);
         for (SmartDevice smartDevice : smartDevices) {
-            // toString() already shows connection/fault status
             System.out.println(smartDevice);
         }
     }

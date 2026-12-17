@@ -6,10 +6,16 @@ import Devices_Management.SmartDevice;
 import Energy_Management.BaselinePolicy;
 import Energy_Management.EnergyPolicy;
 import Energy_Management.EnergyReport;
-import Energy_Management.Scene;
 
-
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
 
 public class House extends DeviceGroup {
     // PDF requires owner/member/guest. Admin is optional (kept for now).
@@ -29,7 +35,6 @@ public class House extends DeviceGroup {
 
     // Groups and scenes (nested groups + reusable scene actions).
     private final Map<String, DeviceGroup> groupsById = new HashMap<>();
-    private final Map<String, Scene> scenesById = new HashMap<>();
 
     // Energy management (Strategy pattern + simulation/reporting).
     // Baseline is separate from Comfort/Eco/Away and is used only for comparison.
@@ -428,10 +433,9 @@ public class House extends DeviceGroup {
 
     // --- Groups and scenes ---
 
-    public void addGroup(DeviceGroup group) {
-        if (group == null) {
-            System.out.println("Cannot add a null group.");
-            return;
+    public boolean addGroup(DeviceGroup group) {
+        if (group == null || groupsById.containsKey(group.getGroupID())) {
+            return false;
         }
         groupsById.put(group.getGroupID(), group);
         // Standalone groups are part of the same Composite tree as floors/rooms.
@@ -445,6 +449,7 @@ public class House extends DeviceGroup {
         if (!alreadyAttached) {
             add(group);
         }
+        return true;
     }
 
     public DeviceGroup findGroupById(String groupId) {
@@ -454,36 +459,11 @@ public class House extends DeviceGroup {
         return groupsById.get(groupId);
     }
 
-    public void addScene(Scene scene) {
-        if (scene == null) {
-            System.out.println("Cannot add a null scene.");
-            return;
-        }
-        scenesById.put(scene.getSceneId(), scene);
-    }
-
-    public Scene findSceneById(String sceneId) {
-        if (sceneId == null) {
-            return null;
-        }
-        return scenesById.get(sceneId);
-    }
-
-    public void applySceneToGroup(String sceneId, String groupId) {
-        Scene scene = scenesById.get(sceneId);
-        DeviceGroup group = groupsById.get(groupId);
-        if (scene == null || group == null) {
-            System.out.println("Scene or group not found.");
-            return;
-        }
-        scene.applyToGroup(group);
-    }
-
     // --- Energy management (policies + simulation + reports) ---
 
     public List<SmartDevice> getAllDevices() {
         // One source of truth: the Composite tree (house -> floors -> rooms -> devices).
-        return getAllDevicesFlattened();
+        return Collections.unmodifiableList(getAllDevicesFlattened());
     }
 
     public EnergyPolicy getBaselinePolicy() {
@@ -616,10 +596,6 @@ public class House extends DeviceGroup {
 
     public Map<String, DeviceGroup> getGroupsById() {
         return Collections.unmodifiableMap(groupsById);
-    }
-
-    public Map<String, Scene> getScenesById() {
-        return Collections.unmodifiableMap(scenesById);
     }
 
     // Identity is based on house_id (helps avoid duplicate houses in User.homes).
