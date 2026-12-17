@@ -1,10 +1,10 @@
-package Devices_Vendor;
+package Devices_Management;
 
 public class SmartPlugDevice extends SmartDevice {
     private boolean plugOn;
 
-    public SmartPlugDevice(String deviceName, boolean isOnline, double powerInWatts) {
-        super(deviceName, isOnline, powerInWatts);
+    public SmartPlugDevice(String deviceName, double powerInWatts) {
+        super(deviceName,powerInWatts);
         this.plugOn = false;
     }
 

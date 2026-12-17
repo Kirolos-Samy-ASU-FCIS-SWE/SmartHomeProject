@@ -1,47 +1,48 @@
-package Devices_Vendor;
+package Devices_Management;
 
 import java.util.UUID;
 
-public abstract class SmartDevice {
+public abstract class SmartDevice implements Controllable{
     private String deviceId;
     private String deviceName;
     private boolean status;
-    private boolean isOnline;
+    private DeviceStatus isOnline;
     private double powerInWatts;
 
-    public SmartDevice(String deviceName, boolean isOnline, double powerInWatts) {
+    public SmartDevice(String deviceName, double powerInWatts) {
         this.deviceId = UUID.randomUUID().toString();
         this.deviceName = deviceName;
-        this.isOnline = isOnline;
+        this.isOnline = DeviceStatus.ONLINE;
         this.powerInWatts = powerInWatts;
         this.status = false; // devices start turned off
     }
 
-    public void setStatus(boolean status) {
-        this.status = status;
-    }
-
+    // Controllable Interface functions
+    @Override
     public boolean turnOn() {
-        if (!isOnline) {
+        if (!(isOnline == DeviceStatus.ONLINE)) {
             return false;
         }
         setStatus(true);
         return true;
     }
 
+    @Override
     public boolean turnOff() {
-        if (!isOnline) {
+        if (!(isOnline == DeviceStatus.ONLINE)) {
             return false;
         }
         setStatus(false);
         return true;
     }
 
-    public String getDeviceId() {
+    @Override
+    public String getId() {
         return deviceId;
     }
 
-    public String getDeviceName() {
+    @Override
+    public String getName() {
         return deviceName;
     }
 
@@ -49,11 +50,15 @@ public abstract class SmartDevice {
         return status;
     }
 
-    public boolean isOnline() {
+    public void setStatus(boolean status) {
+        this.status = status;
+    }
+
+    public DeviceStatus isOnline() {
         return isOnline;
     }
 
-    public double getPowerInWatts() {
+    public double getPowerWatts() {
         return powerInWatts;
     }
 

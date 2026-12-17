@@ -1,11 +1,11 @@
-package Devices_Vendor;
+package Devices_Management;
 
 public class LightDevice extends SmartDevice {
     private int brightness;
     private String colorHex;
 
-    public LightDevice(String deviceName, boolean isOnline, double powerInWatts, int brightness, String colorHex) {
-        super(deviceName, isOnline, powerInWatts);
+    public LightDevice(String deviceName, double powerInWatts, int brightness, String colorHex) {
+        super(deviceName, powerInWatts);
         this.brightness = brightness;
         this.colorHex = colorHex;
     }

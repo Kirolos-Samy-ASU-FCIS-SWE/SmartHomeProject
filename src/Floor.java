@@ -1,56 +1,22 @@
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
+import Devices_Management.Controllable;
+import Devices_Management.DeviceGroup;
 
-public class Floor {
-    private String floor_id;
-    private int floor_order;
-    private List<Room> rooms;
-
-    public Floor(List<Room> rooms, int floor_order) {
-        this.floor_id = UUID.randomUUID().toString();
-        this.floor_order = floor_order;
-        this.rooms = new ArrayList<>(rooms);
-    }
-
-    public Floor(int floor_order) {
-        this.floor_id = UUID.randomUUID().toString();
-        this.floor_order = floor_order;
-        this.rooms = new ArrayList<>();
+public class Floor extends DeviceGroup {
+    public Floor(String groupName) {
+        super(groupName);
     }
 
     public void addRoom (Room room) {
-        if(rooms.contains(room)){
-            System.out.println("Room:" + room.getRoom_id() + " already exists");
-        }
-        else{
-            rooms.add(room);
-        }
+        add(room);
     }
 
     public void removeRoom (Room room) {
-        if(rooms.contains(room)){
-            rooms.remove(room);
-        }
-        else{
-            System.out.println("Room:" + room.getRoom_id() + " does not exist");
-        }
+        remove(room);
     }
 
     public void displayRooms(){
-        for(Room room : rooms){
+        for(Controllable room : getChildren()){
             System.out.println(room.toString());
-            room.displayDevices();
         }
-    }
-
-
-    public String getFloor_id() {
-        return floor_id;
-    }
-
-    @Override
-    public String toString() {
-        return "Floor ID: "+ floor_id;
     }
 }

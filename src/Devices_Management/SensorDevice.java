@@ -1,11 +1,11 @@
-package Devices_Vendor;
+package Devices_Management;
 
 public class SensorDevice extends SmartDevice {
     private SensorType type;
     private String unit;
 
-    public SensorDevice(String deviceName, boolean isOnline, double powerInWatts, SensorType type) {
-        super(deviceName, isOnline, powerInWatts);
+    public SensorDevice(String deviceName, double powerInWatts, SensorType type) {
+        super(deviceName, powerInWatts);
         this.type = type;
         this.unit = (type == null) ? "" : type.getUnit();
     }

@@ -1,10 +1,10 @@
-package Devices_Vendor;
+package Devices_Management;
 
 public class ThermostatDevice extends SmartDevice {
     private double temp;
 
-    public ThermostatDevice(String deviceName, boolean isOnline, double powerInWatts, double temp) {
-        super(deviceName, isOnline, powerInWatts);
+    public ThermostatDevice(String deviceName, double powerInWatts, double temp) {
+        super(deviceName, powerInWatts);
         this.temp = temp;
     }
 
