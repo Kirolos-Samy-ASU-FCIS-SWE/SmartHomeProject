@@ -4,7 +4,7 @@ import Core_Contracts.DeviceController;
 
 /** Concrete Command: store and execute a brightness change. */
 public final class SetLightBrightnessCommand implements Command {
-    private final DeviceController controller;
+    private final DeviceController controller; // ControlDevice, setBrightness, setTarget
     private final String userId;
     private final String deviceId;
     private final int brightness;

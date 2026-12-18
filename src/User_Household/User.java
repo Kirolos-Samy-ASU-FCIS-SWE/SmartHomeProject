@@ -41,7 +41,6 @@ public class User {
     public String getUser_id() { return userId; }
     public String getUser_name() { return userName; }
     public String getEmail() { return email; }
-    public String getPassword() { return "********"; }
 
     @Override
     public boolean equals(Object other) {

@@ -8,7 +8,7 @@ public abstract class AlertHandler {
         this.next = next;
     }
 
-    public final String handle(AlertSeverity severity, String message) {
+    public final String handle(AlertSeverity severity , String message) { //AlertSeverity INFO, WARNING, CRITICAL
         if (canHandle(severity)) {
             return process(message);
         }

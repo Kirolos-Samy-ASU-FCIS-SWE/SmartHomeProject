@@ -36,10 +36,9 @@ public class DeviceGroup implements Controllable {
 
     @Override
     public String getId() { return groupId; }
-    public String getGroupID() { return groupId; }
     @Override
     public String getName() { return name; }
-    public String getGroupName() { return name; }
+
     @Override
     public boolean turnOn() { return groupTurnOn().isEmpty(); }
     @Override

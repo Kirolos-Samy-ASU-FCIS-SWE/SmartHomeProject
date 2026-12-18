@@ -16,14 +16,14 @@ public final class AutomationRule {
 
     private final String ruleId = IdGenerator.newId();
     private final String name;
-    private final RuleTriggerType triggerType;
-    private final Operator operator;
+    private final RuleTriggerType triggerType; //EVENT or SCHEDULE
+    private final Operator operator; // GREATER_THAN or LESS_THAN
     private final double threshold;
     private final Schedule schedule;
-    private final Command action;
+    private final Command action; // execute() method
     private boolean enabled = true;
 
-    public AutomationRule(String name, RuleTriggerType triggerType, Operator operator,
+    private AutomationRule(String name, RuleTriggerType triggerType, Operator operator,
                           double threshold, Schedule schedule, Command action) {
         if (name == null || name.equals("") || triggerType == null || action == null) {
             throw new IllegalArgumentException("name, triggerType and action are required");

@@ -8,11 +8,10 @@ import java.util.HashSet;
 import java.util.List;
 
 /** Observer + Command invoker: evaluates rules, applies scenes and logs history. */
-public final class AutomationEngine implements Observer {
+public final class AutomationEngine implements Observer { // Observer onUpdate()
     private final HashMap<String, Scene> scenesById = new HashMap<>();
     private final ArrayList<AutomationRule> rules = new ArrayList<>();
     private final ArrayList<String> history = new ArrayList<>();
-    private final HashSet<String> firedSlots = new HashSet<>();
 
     public boolean addScene(Scene scene) {
         if (scene == null || scenesById.containsKey(scene.getId())) { return false; }
@@ -46,7 +45,7 @@ public final class AutomationEngine implements Observer {
     public void processSchedules(LocalTime now) {
         String slot = String.format("%02d:%02d", now.getHour(), now.getMinute());
         for (AutomationRule rule : rules) {
-            if (rule.isDue(now) && firedSlots.add(rule.getId() + "|" + slot)) {
+            if (rule.isDue(now)) {
                 rule.trigger();
                 history.add(rule.getName() + " triggered by schedule " + slot);
             }
@@ -55,5 +54,5 @@ public final class AutomationEngine implements Observer {
 
     public List<String> getHistory() { return history; }
     public List<AutomationRule> getRules() { return rules; }
-    public void clearHistory() { history.clear(); firedSlots.clear(); }
+    public void clearHistory() { history.clear();}
 }
