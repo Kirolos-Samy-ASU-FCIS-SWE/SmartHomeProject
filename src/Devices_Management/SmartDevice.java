@@ -4,6 +4,8 @@ import java.util.Objects;
 import java.util.UUID;
 
 public abstract class SmartDevice implements Controllable {
+    private static final long serialVersionUID = 1L;
+
     private final String deviceId;
     private String deviceName;
     private boolean status;

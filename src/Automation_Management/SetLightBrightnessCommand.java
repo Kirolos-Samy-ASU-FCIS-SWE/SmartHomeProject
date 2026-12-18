@@ -7,6 +7,8 @@ import User_Household.House;
  * so the acting user's room/device permissions are checked.
  */
 public class SetLightBrightnessCommand implements Command {
+    private static final long serialVersionUID = 1L;
+
     private final House house;
     private final String userId;
     private final String roomId;

@@ -9,7 +9,7 @@ $javac = "C:\Program Files\Eclipse Adoptium\jdk-21.0.13.10002-hotspot\bin\javac.
 $java  = "C:\Program Files\Eclipse Adoptium\jdk-21.0.13.10002-hotspot\bin\java.exe"
 $files = Get-ChildItem -Recurse src -Filter *.java | Select-Object -ExpandProperty FullName
 
-& $javac -d out $files
+& $javac -Xlint:all -d out $files
 & $java -ea -cp out Main
 & $java -cp out GUI.SmartHomeApp
 ```
@@ -17,7 +17,10 @@ $files = Get-ChildItem -Recurse src -Filter *.java | Select-Object -ExpandProper
 Observed result:
 
 - `COMPILE_EXIT:0`
-- `All 197 checks passed.`
+- **0 compiler warnings** with `-Xlint:all` (all serializable classes have a `serialVersionUID`,
+  collection fields use serializable concrete types, GUI-only state is `transient`, and the few
+  reviewed constructor `this` escapes are explicitly annotated with a justification).
+- `All 221 checks passed.`
 - `RUN_EXIT:0`
 - GUI process stayed alive with **0 stderr lines** and **0 stdout errors** during the startup smoke test.
 
@@ -50,6 +53,12 @@ so the passing count is the regression evidence for every item below.
 | No persistence | `PersistenceManager` saves/loads the whole `User -> House` object graph. All runtime objects are serializable. | `Main` section 12. |
 | No GUI | Swing dashboard `GUI.SmartHomeApp` with six tabs, permission-aware controls, automation, alerts, energy, household and save/load/reset. | GUI startup smoke test; `Main` section 13 checks demo data. |
 | No UML / pattern matrix | `docs/uml-diagram.mmd`, `.svg`, `.png` and `docs/Design_Patterns.md` with the required pattern matrix and runnable scenarios. | Files present in `docs/`. |
+| Login / account flow only implicit | GUI opens with a password-checked sign-in dialog, offers **Create account** that really adds a household member, and **Switch user** re-authenticates before changing the active user. | GUI startup smoke test; `Main` sections 1 and 14 (password checks). |
+| Away scene not demonstrable | `DemoData` builds distinct Good Night and Away scenes; the GUI selector applies either; `Main` applies both and verifies light/plug state and thermostat targets. | `Main` section 14. |
+| Live readings not visible in the GUI | Device table has a **Reading/Temp** column (thermostat current/target, sensor value + unit, light brightness, plug watts) and a live detail label for the selected device. | `Main` section 14 verifies the underlying readings; GUI smoke test renders the table. |
+| Nested groups built but not controllable | `House.addGroup(...)` registers the whole group tree; `House.controlGroup(...)` checks every leaf's permission before changing any device; the GUI group selector exposes both the parent and child. | `Main` section 14 proves parent/child actions, flattening, power and atomic guest denial. |
+| Device / rule / schedule creation only in code | GUI adds devices through `DeviceFactory` + `House.registerDeviceToRoom(...)`, configures threshold rules, adds daily schedule rules, and still supports enable/disable and schedule checks. | `Main` sections 13 and 14; GUI smoke test. |
+| Compiler warnings from persistence model | `serialVersionUID` added to serializable classes, interface-typed collection fields changed to serializable concrete types, Swing-only state marked `transient`, and reviewed constructor escapes annotated with reasons. | `javac -Xlint:all` reports 0 warnings. |
 
 ## PDF rubric self-check
 

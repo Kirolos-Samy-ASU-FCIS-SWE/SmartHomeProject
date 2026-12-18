@@ -6,6 +6,8 @@ import java.io.Serializable;
 
 /** Automation rule: event threshold OR schedule trigger, with a real Command as the action. */
 public class AutomationRule implements Serializable {
+    private static final long serialVersionUID = 1L;
+
     private final String ruleId;
     private final String name;
     private boolean enabled;

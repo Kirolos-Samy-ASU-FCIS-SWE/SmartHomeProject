@@ -7,8 +7,13 @@ import Devices_Management.ThermostatDevice;
  * Keeps the vendor API in sync so policies/energy use the normal SmartHome model.
  */
 public class NestThermostatAdapter extends ThermostatDevice {
+    private static final long serialVersionUID = 1L;
+
     private final NestThermostatAPI nestApi;
 
+    // The overridden setter null-checks nestApi until it is assigned below, so the
+    // super-constructor call cannot observe uninitialized adapter state.
+    @SuppressWarnings("this-escape")
     public NestThermostatAdapter(String name, double powerInWatts, NestThermostatAPI nestApi) {
         super(name, true, powerInWatts, 24.0);
         if (nestApi == null) {

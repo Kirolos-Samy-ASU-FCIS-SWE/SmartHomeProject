@@ -11,9 +11,11 @@ import java.util.UUID;
  * This class performs no printing; callers decide how to present results.
  */
 public class DeviceGroup implements Controllable, Serializable {
+    private static final long serialVersionUID = 1L;
+
     private final String groupID;
     private String groupName;
-    private final List<Controllable> children = new ArrayList<>();
+    private final ArrayList<Controllable> children = new ArrayList<>();
 
     public DeviceGroup(String groupName) {
         if (groupName == null || groupName.isBlank()) {

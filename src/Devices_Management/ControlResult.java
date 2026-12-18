@@ -11,14 +11,17 @@ import java.util.List;
  * so callers can show the right message instead of domain classes printing it.
  */
 public final class ControlResult implements Serializable {
+    private static final long serialVersionUID = 1L;
+
     public enum Status { SUCCESS, ACCESS_DENIED, NOT_FOUND }
 
     private final Status status;
-    private final List<SmartDevice> failedDevices;
+    private final ArrayList<SmartDevice> failedDevices;
 
     private ControlResult(Status status, List<SmartDevice> failedDevices) {
         this.status = status;
-        this.failedDevices = Collections.unmodifiableList(new ArrayList<>(failedDevices));
+        // Store a serializable concrete list; callers still receive an unmodifiable view.
+        this.failedDevices = new ArrayList<>(failedDevices);
     }
 
     public static ControlResult success(List<SmartDevice> failedDevices) {
@@ -49,6 +52,6 @@ public final class ControlResult implements Serializable {
     }
 
     public List<SmartDevice> getFailedDevices() {
-        return failedDevices;
+        return Collections.unmodifiableList(failedDevices);
     }
 }

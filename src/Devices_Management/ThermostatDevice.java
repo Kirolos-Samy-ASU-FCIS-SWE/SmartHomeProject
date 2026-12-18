@@ -1,9 +1,14 @@
 package Devices_Management;
 
 public class ThermostatDevice extends SmartDevice {
+    private static final long serialVersionUID = 1L;
+
     private double targetTemperature;  // setting (user-controlled)
     private double currentTemperature; // reading (simulated/updated by system)
 
+    // Adapters override setTargetTemperature but null-check their vendor API before using it,
+    // so this constructor call cannot observe uninitialized subclass state.
+    @SuppressWarnings("this-escape")
     public ThermostatDevice(String deviceName, boolean isOnline, double powerInWatts, double targetTemperature) {
         super(deviceName, isOnline, powerInWatts);
         setTargetTemperature(targetTemperature);
@@ -44,7 +49,7 @@ public class ThermostatDevice extends SmartDevice {
         return (watts * hours) / 1000.0;
     }
 
-    public double getTargetTemperature() {
+    public final double getTargetTemperature() {
         return targetTemperature;
     }
 

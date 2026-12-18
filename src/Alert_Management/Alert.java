@@ -6,6 +6,8 @@ import java.util.UUID;
 
 /** Immutable monitoring alert produced by a rule or a device fault. */
 public final class Alert implements Serializable {
+    private static final long serialVersionUID = 1L;
+
     private final String alertId;
     private final long timestampEpochMillis;
     private final AlertSeverity severity;

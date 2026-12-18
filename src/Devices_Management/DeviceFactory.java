@@ -31,7 +31,7 @@ public class DeviceFactory {
         registerCreator("SENSOR", "GENERIC", new MotionSensorCreator());
     }
 
-    public boolean registerCreator(String type, String vendor, DeviceCreator creator) {
+    public final boolean registerCreator(String type, String vendor, DeviceCreator creator) {
         if (type == null || type.isBlank() || vendor == null || vendor.isBlank() || creator == null) {
             throw new IllegalArgumentException("type, vendor and creator are required");
         }

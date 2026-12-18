@@ -9,6 +9,8 @@ import java.time.Instant;
  * without depending on each other.
  */
 public final class AutomationEvent implements Serializable {
+    private static final long serialVersionUID = 1L;
+
     private final String eventType;
     private final String sourceId;
     private final String sourceName;

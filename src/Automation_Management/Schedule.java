@@ -15,6 +15,8 @@ import java.util.Locale;
  * - ONCE: a single Instant
  */
 public final class Schedule implements Serializable {
+    private static final long serialVersionUID = 1L;
+
     public enum Kind { DAILY, INTERVAL, ONCE }
 
     private final String cronExpression;

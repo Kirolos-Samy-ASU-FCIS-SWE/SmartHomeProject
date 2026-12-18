@@ -5,6 +5,8 @@ import Devices_Management.SmartDevice;
 import Devices_Management.ThermostatDevice;
 
 public class BaselinePolicy implements EnergyPolicy {
+    private static final long serialVersionUID = 1L;
+
     private static final int NORMAL_BRIGHTNESS = 100;
     private static final double NORMAL_TARGET_TEMPERATURE = 25.0;
 

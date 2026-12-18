@@ -9,6 +9,8 @@ import User_Household.House;
  * This makes alert generation a real automation action, not just a log string.
  */
 public class RaiseAlertCommand implements Command {
+    private static final long serialVersionUID = 1L;
+
     private final House house;
     private final Alert alert;
 

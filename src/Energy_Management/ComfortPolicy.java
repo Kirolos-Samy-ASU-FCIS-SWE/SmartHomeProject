@@ -5,6 +5,8 @@ import Devices_Management.SmartDevice;
 import Devices_Management.ThermostatDevice;
 
 public class ComfortPolicy implements EnergyPolicy {
+    private static final long serialVersionUID = 1L;
+
     private static final int COMFORT_BRIGHTNESS = 100;
     private static final double COMFORT_TARGET_TEMPERATURE = 25.0;
 

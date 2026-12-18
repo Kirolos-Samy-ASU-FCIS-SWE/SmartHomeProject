@@ -3,6 +3,8 @@ package Energy_Management;
 import java.io.Serializable;
 
 public final class EnergyReport implements Serializable {
+    private static final long serialVersionUID = 1L;
+
     private final String policyName;
     private final double totalKwh;
     private final double baselineKwh;

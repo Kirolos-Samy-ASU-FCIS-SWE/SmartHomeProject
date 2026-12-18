@@ -58,6 +58,8 @@ classDiagram
         -groupName: String
         -children: List~Controllable~
         +add(component: Controllable) boolean
+        +addDevice(device: SmartDevice) boolean
+        +addGroup(group: DeviceGroup) boolean
         +groupTurnOn() List~SmartDevice~
         +groupTurnOff() List~SmartDevice~
         +getAllDevicesFlattened() List~SmartDevice~
@@ -131,7 +133,11 @@ classDiagram
         +transferOwnership(actorUserId: String, targetUserId: String) boolean
         +controlDevice(userId: String, roomId: String, deviceId: String, turnOn: boolean) boolean
         +controlRoom(userId: String, roomId: String, turnOn: boolean) ControlResult
-        +registerDeviceToRoom(roomId: String, device: SmartDevice) boolean
+        +controlGroup(userId: String, groupId: String, turnOn: boolean) ControlResult
+        +grantGuestRoomAccess(guest: User, roomId: String) boolean
+        +grantGuestDeviceAccess(guest: User, deviceId: String) boolean
+        +registerDeviceToRoom(userId: String, roomId: String, device: SmartDevice) boolean
+        +getGroupsById() Map~String,DeviceGroup~
         +applyScene(sceneId: String) boolean
         +raiseAlert(alert: Alert) boolean
         +applyEnergyPolicy(policy: EnergyPolicy) void
@@ -334,6 +340,7 @@ classDiagram
         -commandsByKey: Map~String,Command~
         +addCommand(key: String, command: Command) boolean
         +apply() int
+        +getCommandCount() int
     }
     class AutomationEngine <<Observer>> {
         -rules: List~AutomationRule~
@@ -466,18 +473,35 @@ classDiagram
     class DemoData {
         +build() Result
     }
+    class DemoDataResult {
+        +getOwner() User
+        +getSensor() SensorDevice
+        +getGoodNightScene() Scene
+        +getAwayScene() Scene
+        +getDemoDueMillis() long
+    }
     class SmartHomeApp {
         -currentUser: User
         -house: House
+        -activeUserCombo: JComboBox~User~
+        -sceneCombo: JComboBox~Scene~
+        -groupCombo: JComboBox~DeviceGroup~
         -deviceTable: JTable
         -cards: CardLayout
         +main(args: String[]) void
+        +switchActiveUser() void
+        +registerDevice() void
+        +applyGroupAction(turnOn: boolean) void
         +refreshAll() void
     }
 
     PersistenceManager ..> User : serializes
     DemoData ..> House : builds demo
+    DemoData ..> DemoDataResult : returns
     DemoData ..> AutomationEngine : registers rules
+    DemoDataResult o-- Scene : Good Night + Away
+    DemoDataResult o-- SensorDevice : live readings
     SmartHomeApp ..> House : calls domain APIs
+    SmartHomeApp ..> DemoDataResult : reads active demo
     SmartHomeApp ..> PersistenceManager : save/load
     SmartHomeApp ..> DemoData : initial state

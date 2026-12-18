@@ -3,6 +3,8 @@ package Energy_Management;
 import Devices_Management.*;
 
 public class AwayPolicy implements EnergyPolicy {
+    private static final long serialVersionUID = 1L;
+
     private static final double AWAY_TARGET_TEMPERATURE = 30.0;
 
     @Override

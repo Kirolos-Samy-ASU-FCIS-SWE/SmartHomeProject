@@ -1,6 +1,8 @@
 package Devices_Management;
 
 public class SmartPlugDevice extends SmartDevice {
+    private static final long serialVersionUID = 1L;
+
     // No separate plugOn field: use inherited ON/OFF state to avoid conflicting state.
 
     public SmartPlugDevice(String deviceName, boolean isOnline, double powerInWatts) {

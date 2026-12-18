@@ -18,9 +18,11 @@ import java.util.Set;
  * The engine also prevents the same schedule slot from firing twice.
  */
 public class AutomationEngine implements Observer, Serializable {
-    private final List<AutomationRule> rules = new ArrayList<>();
-    private final List<String> historyLog = new ArrayList<>();
-    private final Map<String, Set<String>> firedScheduleKeys = new HashMap<>();
+    private static final long serialVersionUID = 1L;
+
+    private final ArrayList<AutomationRule> rules = new ArrayList<>();
+    private final ArrayList<String> historyLog = new ArrayList<>();
+    private final HashMap<String, Set<String>> firedScheduleKeys = new HashMap<>();
 
     @Override
     public void onUpdate(AutomationEvent event) {

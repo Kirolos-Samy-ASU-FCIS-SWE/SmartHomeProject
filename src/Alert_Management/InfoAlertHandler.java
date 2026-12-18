@@ -2,6 +2,8 @@ package Alert_Management;
 
 /** Handles INFO alerts without escalating them. */
 public final class InfoAlertHandler extends AlertHandler {
+    private static final long serialVersionUID = 1L;
+
     private final AlertHistory history;
 
     public InfoAlertHandler(AlertHistory history) {

@@ -2,6 +2,8 @@ package Alert_Management;
 
 /** Handles CRITICAL alerts and escalates them to the owner. */
 public final class CriticalAlertHandler extends AlertHandler {
+    private static final long serialVersionUID = 1L;
+
     private final AlertHistory history;
 
     public CriticalAlertHandler(AlertHistory history) {

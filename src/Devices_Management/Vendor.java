@@ -10,9 +10,11 @@ import java.util.UUID;
  * Device catalog vendor. It owns devices but never prints messages.
  */
 public class Vendor implements Serializable {
+    private static final long serialVersionUID = 1L;
+
     private final String vendorID;
     private final String vendorName;
-    private final List<SmartDevice> smartDevices;
+    private final ArrayList<SmartDevice> smartDevices;
 
     public Vendor(String vendorName) {
         if (vendorName == null || vendorName.isBlank()) {
@@ -66,7 +68,7 @@ public class Vendor implements Serializable {
     }
 
     /** Adds a device once; returns false for duplicate ID. */
-    public boolean addSmartDevice(SmartDevice newSmartDevice) {
+    public final boolean addSmartDevice(SmartDevice newSmartDevice) {
         if (newSmartDevice == null) {
             throw new IllegalArgumentException("newSmartDevice is required");
         }

@@ -1,9 +1,14 @@
 package Devices_Management;
 
 public class LightDevice extends SmartDevice {
+    private static final long serialVersionUID = 1L;
+
     private int brightness; // 0-100
     private String colorHex;
 
+    // Adapters override setBrightness but null-check their vendor API before using it,
+    // so this constructor call cannot observe uninitialized subclass state.
+    @SuppressWarnings("this-escape")
     public LightDevice(String deviceName, boolean isOnline, double powerInWatts, int brightness, String colorHex) {
         super(deviceName, isOnline, powerInWatts);
         setBrightness(brightness);

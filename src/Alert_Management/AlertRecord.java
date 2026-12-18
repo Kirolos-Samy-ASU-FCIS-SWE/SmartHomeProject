@@ -4,6 +4,8 @@ import java.io.Serializable;
 
 /** One entry in the alert history after a Chain of Responsibility handler processed it. */
 public final class AlertRecord implements Serializable {
+    private static final long serialVersionUID = 1L;
+
     private final Alert alert;
     private final String handlerName;
     private final String action;

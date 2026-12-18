@@ -76,6 +76,8 @@ import java.util.List;
  * so permissions, validation, automation and energy rules stay in one place.
  */
 public class SmartHomeApp extends JFrame {
+    private static final long serialVersionUID = 1L;
+
     private static final Color NAVY = new Color(19, 32, 55);
     private static final Color NAVY_LIGHT = new Color(34, 52, 82);
     private static final Color ACCENT = new Color(37, 99, 235);
@@ -95,25 +97,26 @@ public class SmartHomeApp extends JFrame {
     private static final Font SUBTITLE_FONT = new Font("Segoe UI", Font.PLAIN, 13);
     private static final Font METRIC_FONT = new Font("Segoe UI", Font.BOLD, 22);
 
-    private DemoData.Result demo;
+    // Swing state is never serialized; transient also keeps the JFrame lint-clean.
+    private transient DemoData.Result demo;
     private User currentUser;
     private House house;
     private SensorDevice sensor;
 
     private final CardLayout cards = new CardLayout();
     private final JPanel contentPanel = new JPanel(cards);
-    private final java.util.Map<String, JButton> navButtons = new java.util.LinkedHashMap<>();
+    private final transient java.util.Map<String, JButton> navButtons = new java.util.LinkedHashMap<>();
 
     private final DefaultTableModel deviceModel = tableModel(
             "Name", "Type", "Room", "Vendor", "Status", "Online", "Fault", "Watts", "Reading/Temp");
     private final JTable deviceTable = new JTable(deviceModel);
-    private final List<SmartDevice> visibleDevices = new ArrayList<>();
+    private final transient List<SmartDevice> visibleDevices = new ArrayList<>();
     private SmartDevice selectedDevice;
 
     private final DefaultTableModel ruleModel = tableModel(
             "Rule ID", "Name", "Type", "Enabled", "Triggers");
     private final JTable ruleTable = new JTable(ruleModel);
-    private final List<AutomationRule> visibleRules = new ArrayList<>();
+    private final transient List<AutomationRule> visibleRules = new ArrayList<>();
 
     private final DefaultTableModel alertModel = tableModel(
             "Time", "Severity", "Source", "Event", "Message", "Handler", "Action");
@@ -223,6 +226,9 @@ public class SmartHomeApp extends JFrame {
         this(demo, demo.getOwner());
     }
 
+    // JFrame setup calls inherited setters while this window is still under construction;
+    // none of them reads subclass state, so the theoretical this-escape is safe here.
+    @SuppressWarnings("this-escape")
     public SmartHomeApp(DemoData.Result demo, User initialUser) {
         applyDemo(demo);
         if (initialUser != null && demo.getHouse().getRole(initialUser.getUser_id()) != null) {
@@ -790,22 +796,50 @@ public class SmartHomeApp extends JFrame {
         enableRuleButton.addActionListener(event -> setRuleEnabled(true));
         disableRuleButton.addActionListener(event -> setRuleEnabled(false));
         addLeft(panel, buttonRow(enableRuleButton, disableRuleButton));
-        addLeft(panel, Box.createVerticalStrut(18));
+        addLeft(panel, Box.createVerticalStrut(10));
+
+        addLeft(panel, sectionLabel("Configure a rule"));
+        addLeft(panel, labeledField("Rule ID", ruleIdField));
+        addLeft(panel, labeledField("Rule name", ruleNameField));
+        addLeft(panel, labeledField("Sensor source", ruleSensorCombo));
+        addLeft(panel, labeledField("Operator", ruleOperatorCombo));
+        addLeft(panel, labeledField("Threshold", ruleThresholdSpinner));
+        addLeft(panel, labeledField("Target light", ruleLightCombo));
+        JButton addRule = successButton("Add event rule");
+        addRule.addActionListener(event -> addEventRule());
+        addLeft(panel, buttonRow(addRule));
+        addLeft(panel, Box.createVerticalStrut(14));
+
+        addLeft(panel, sectionLabel("Add a daily schedule rule"));
+        addLeft(panel, labeledField("Schedule rule ID", scheduleRuleIdField));
+        addLeft(panel, labeledField("Time HH:MM (Africa/Cairo)", scheduleClockField));
+        addLeft(panel, labeledField("Turn ON device", scheduleDeviceCombo));
+        JButton addSchedule = successButton("Add daily schedule");
+        addSchedule.addActionListener(event -> addDailyScheduleRule());
+        addLeft(panel, buttonRow(addSchedule));
+        addLeft(panel, Box.createVerticalStrut(14));
 
         addLeft(panel, sectionLabel("Publish a sensor reading"));
+        sensorLiveLabel = mutedLabel("No sensor selected");
+        addLeft(panel, sensorLiveLabel);
         sensorReadingLabel = mutedLabel("0.50");
         sensorSlider.addChangeListener(event ->
                 sensorReadingLabel.setText(String.format("%.2f", sensorSlider.getValue() / 100.0)));
         addLeft(panel, sensorSlider);
         JButton publish = primary("Publish reading");
         publish.addActionListener(event -> {
+            if (sensor == null) {
+                showError("No sensor is available in this household.");
+                return;
+            }
             double value = sensorSlider.getValue() / 100.0;
             sensor.updateReading(value);
-            setStatus("Published sensor reading " + String.format("%.2f", value));
+            setStatus("Published sensor reading " + String.format("%.2f", value)
+                    + " from " + sensor.getName());
             refreshAll();
         });
         addLeft(panel, buttonRow(sensorReadingLabel, publish));
-        addLeft(panel, Box.createVerticalStrut(18));
+        addLeft(panel, Box.createVerticalStrut(14));
 
         addLeft(panel, sectionLabel("Schedules"));
         addLeft(panel, mutedLabel("Epoch milliseconds for one schedule check:"));
@@ -1101,6 +1135,147 @@ public class SmartHomeApp extends JFrame {
 
     // ---------- Domain action helpers ----------
 
+    private void applyGroupAction(boolean turnOn) {
+        DeviceGroup group = (DeviceGroup) groupCombo.getSelectedItem();
+        if (group == null) {
+            showError("Select a group.");
+            return;
+        }
+        ControlResult result = house.controlGroup(currentUser.getUser_id(), group.getGroupID(), turnOn);
+        String action = turnOn ? "ON" : "OFF";
+        if (!result.isAllowed()) {
+            groupMessageLabel.setText("Access denied for group " + group.getName() + ".");
+            setStatus("Access denied for group " + group.getName() + ".");
+            return;
+        }
+        if (result.getStatus() == ControlResult.Status.NOT_FOUND) {
+            groupMessageLabel.setText("Group no longer exists.");
+            return;
+        }
+        if (result.isFullySuccessful()) {
+            groupMessageLabel.setText("All devices in " + group.getName() + " are " + action + ".");
+        } else {
+            List<String> names = new ArrayList<>();
+            for (SmartDevice device : result.getFailedDevices()) {
+                names.add(device.getName());
+            }
+            groupMessageLabel.setText(action + " applied; failed: " + String.join(", ", names));
+        }
+        setStatus("Group action completed for " + group.getName() + ".");
+        refreshAll();
+    }
+
+    private void registerDevice() {
+        Room room = (Room) createDeviceRoomCombo.getSelectedItem();
+        if (room == null) {
+            showError("Select a room for the new device.");
+            return;
+        }
+        String type = (String) deviceTypeCombo.getSelectedItem();
+        String vendor = (String) deviceVendorCombo.getSelectedItem();
+        String name = deviceNameField.getText().trim();
+        String powerText = devicePowerField.getText().trim();
+        if (name.isEmpty()) {
+            showError("Enter a device name.");
+            return;
+        }
+        double power;
+        try {
+            power = Double.parseDouble(powerText);
+        } catch (NumberFormatException ex) {
+            showError("Enter a valid numeric power value.");
+            return;
+        }
+        try {
+            SmartDevice device = new DeviceFactory().createDevice(type, vendor, name, power);
+            boolean registered = house.registerDeviceToRoom(currentUser.getUser_id(), room.getRoom_id(), device);
+            if (!registered) {
+                showError("Device was not registered. Only Owner/Admin can register devices, and room/device must be valid.");
+                return;
+            }
+            deviceNameField.setText("");
+            setStatus("Registered " + device.getName() + " in " + room.getRoom_name() + ".");
+            refreshAll();
+        } catch (IllegalArgumentException ex) {
+            showError(ex.getMessage());
+        }
+    }
+
+    private void addEventRule() {
+        String ruleId = ruleIdField.getText().trim();
+        String name = ruleNameField.getText().trim();
+        SensorDevice source = (SensorDevice) ruleSensorCombo.getSelectedItem();
+        LightDevice light = (LightDevice) ruleLightCombo.getSelectedItem();
+        ConditionOperator operator = (ConditionOperator) ruleOperatorCombo.getSelectedItem();
+        if (ruleId.isEmpty() || name.isEmpty() || source == null || light == null || operator == null) {
+            showError("Rule ID, name, sensor, operator and light are required.");
+            return;
+        }
+        Room room = findRoomForDevice(light);
+        if (room == null) {
+            showError("Selected light is not assigned to a room.");
+            return;
+        }
+        try {
+            double threshold = ((Number) ruleThresholdSpinner.getValue()).doubleValue();
+            AutomationRule rule = AutomationRule.forEvent(ruleId, name, operator, threshold,
+                    new SetLightBrightnessCommand(house, currentUser.getUser_id(),
+                            room.getRoom_id(), light.getId(), 100));
+            if (!house.getAutomationEngine().registerRule(rule)) {
+                showError("A rule with that ID already exists.");
+                return;
+            }
+            source.addObserver(house.getAutomationEngine());
+            ruleIdField.setText("");
+            ruleNameField.setText("");
+            setStatus("Rule '" + name + "' registered.");
+            refreshAll();
+        } catch (IllegalArgumentException ex) {
+            showError(ex.getMessage());
+        }
+    }
+
+    private void addDailyScheduleRule() {
+        String ruleId = scheduleRuleIdField.getText().trim();
+        String clock = scheduleClockField.getText().trim();
+        SmartDevice device = (SmartDevice) scheduleDeviceCombo.getSelectedItem();
+        if (ruleId.isEmpty() || clock.isEmpty() || device == null) {
+            showError("Schedule rule ID, time, and device are required.");
+            return;
+        }
+        Room room = findRoomForDevice(device);
+        if (room == null) {
+            showError("Selected device is not assigned to a room.");
+            return;
+        }
+        String[] parts = clock.split(":");
+        if (parts.length != 2) {
+            showError("Use HH:MM (24-hour) format.");
+            return;
+        }
+        try {
+            int hour = Integer.parseInt(parts[0].trim());
+            int minute = Integer.parseInt(parts[1].trim());
+            Schedule schedule = Schedule.daily(hour, minute, GUI_ZONE);
+            AutomationRule rule = AutomationRule.forSchedule(ruleId,
+                    "Daily ON " + device.getName() + " at " + clock,
+                    schedule,
+                    new TurnDeviceOnCommand(house, currentUser.getUser_id(),
+                            room.getRoom_id(), device.getId()));
+            if (!house.getAutomationEngine().registerRule(rule)) {
+                showError("A rule with that ID already exists.");
+                return;
+            }
+            scheduleRuleIdField.setText("");
+            setStatus("Schedule rule registered for " + clock + ".");
+            refreshAll();
+        } catch (NumberFormatException ex) {
+            showError("Use numeric HH:MM values.");
+        } catch (IllegalArgumentException ex) {
+            showError(ex.getMessage());
+        }
+    }
+
     private void applyRoomAction(boolean turnOn) {
         Room room = (Room) roomCombo.getSelectedItem();
         if (room == null) {
@@ -1246,11 +1421,13 @@ public class SmartHomeApp extends JFrame {
                 return;
             }
             House loadedHouse = loadedOwner.getHomes().get(0);
-            applyDemo(new DemoData.Result(loadedOwner, loadedHouse,
-                    findSensor(loadedHouse), findGoodNightScene(loadedHouse), demo.getDemoDueMillis()));
+            DemoData.Result loadedDemo = new DemoData.Result(loadedOwner, loadedHouse,
+                    findSensor(loadedHouse), findScene(loadedHouse, "Good Night"),
+                    findScene(loadedHouse, "Away"), demo.getDemoDueMillis());
+            applyDemo(loadedDemo, loadedOwner);
             scheduleTimeField.setText(String.valueOf(demo.getDemoDueMillis()));
             refreshAll();
-            setStatus("State loaded from " + savePath());
+            setStatus("State loaded from " + savePath() + " as " + loadedOwner.getUser_name() + ".");
         } catch (Exception ex) {
             showError("Load failed: " + ex.getMessage());
         }
@@ -1265,9 +1442,9 @@ public class SmartHomeApp extends JFrame {
         return null;
     }
 
-    private static Automation_Management.Scene findGoodNightScene(House targetHouse) {
-        for (Automation_Management.Scene scene : targetHouse.getScenesById().values()) {
-            if ("Good Night".equals(scene.getName())) {
+    private static Scene findScene(House targetHouse, String sceneName) {
+        for (Scene scene : targetHouse.getScenesById().values()) {
+            if (sceneName.equals(scene.getName())) {
                 return scene;
             }
         }
@@ -1294,10 +1471,7 @@ public class SmartHomeApp extends JFrame {
         for (User_Household.Floor floor : house.getFloors()) {
             roomCount += floor.getRooms().size();
         }
-        double liveWatts = 0.0;
-        for (SmartDevice device : house.getAllDevices()) {
-            liveWatts += device.getCurrentPowerUsageWatts();
-        }
+        double liveWatts = house.getPowerWatts();
         devicesMetric.setText(String.valueOf(house.getAllDevices().size()));
         roomsMetric.setText(String.valueOf(roomCount));
         membersMetric.setText(String.valueOf(house.getMembers().size()));
@@ -1310,6 +1484,20 @@ public class SmartHomeApp extends JFrame {
         if (selectedRoom != null && allRooms().contains(selectedRoom)) {
             roomCombo.setSelectedItem(selectedRoom);
         }
+
+        DeviceGroup selectedGroup = (DeviceGroup) groupCombo.getSelectedItem();
+        fillCombo(groupCombo, new ArrayList<>(house.getGroupsById().values()));
+        if (selectedGroup != null && house.getGroupsById().containsKey(selectedGroup.getGroupID())) {
+            groupCombo.setSelectedItem(selectedGroup);
+        }
+
+        Scene selectedScene = (Scene) sceneCombo.getSelectedItem();
+        fillCombo(sceneCombo, new ArrayList<>(house.getScenesById().values()));
+        if (selectedScene != null && house.getScenesById().containsKey(selectedScene.getSceneId())) {
+            sceneCombo.setSelectedItem(selectedScene);
+        }
+
+        refreshIdentityCard();
     }
 
     private void refreshDevices() {
@@ -1326,7 +1514,8 @@ public class SmartHomeApp extends JFrame {
                     device.isStatus() ? "ON" : "OFF",
                     device.isOnline().name(),
                     device.isHasFault() ? device.getFaultMessage() : "No",
-                    String.format("%.2f", device.getCurrentPowerUsageWatts())
+                    String.format("%.2f", device.getCurrentPowerUsageWatts()),
+                    readingFor(device)
             });
         }
         if (selectedId != null) {
@@ -1354,8 +1543,24 @@ public class SmartHomeApp extends JFrame {
         historyArea.setText(history.isEmpty()
                 ? "No executions yet. Publish a sensor reading or run the schedules."
                 : String.join(System.lineSeparator(), history));
+
+        SensorDevice selectedSensor = (SensorDevice) ruleSensorCombo.getSelectedItem();
+        fillCombo(ruleSensorCombo, allSensors());
+        if (selectedSensor != null && allSensors().contains(selectedSensor)) {
+            ruleSensorCombo.setSelectedItem(selectedSensor);
+        }
+        if (ruleSensorCombo.getSelectedItem() instanceof SensorDevice) {
+            sensor = (SensorDevice) ruleSensorCombo.getSelectedItem();
+        } else {
+            sensor = allSensors().isEmpty() ? null : allSensors().get(0);
+        }
+
         if (sensor != null) {
             sensorReadingLabel.setText(String.format("%.2f", sensorSlider.getValue() / 100.0));
+            sensorLiveLabel.setText("Current reading: " + readingFor(sensor)
+                    + " (source: " + sensor.getName() + ")");
+        } else {
+            sensorLiveLabel.setText("No sensor available");
         }
     }
 
@@ -1417,6 +1622,14 @@ public class SmartHomeApp extends JFrame {
             memberCombo.setSelectedItem(selectedMember);
         }
 
+        User selectedActive = (User) activeUserCombo.getSelectedItem();
+        fillCombo(activeUserCombo, house.getMembers());
+        if (currentUser != null && house.getMembers().contains(currentUser)) {
+            activeUserCombo.setSelectedItem(currentUser);
+        } else if (selectedActive != null && house.getMembers().contains(selectedActive)) {
+            activeUserCombo.setSelectedItem(selectedActive);
+        }
+
         List<User> guests = new ArrayList<>();
         for (User user : house.getMembers()) {
             if (house.getRole(user.getUser_id()) == House.Role.Guest) {
@@ -1435,10 +1648,28 @@ public class SmartHomeApp extends JFrame {
             permissionRoomCombo.setSelectedItem(selectedPermissionRoom);
         }
 
+        Room selectedCreateRoom = (Room) createDeviceRoomCombo.getSelectedItem();
+        fillCombo(createDeviceRoomCombo, allRooms());
+        if (selectedCreateRoom != null && allRooms().contains(selectedCreateRoom)) {
+            createDeviceRoomCombo.setSelectedItem(selectedCreateRoom);
+        }
+
         SmartDevice selectedPermissionDevice = (SmartDevice) permissionDeviceCombo.getSelectedItem();
         fillCombo(permissionDeviceCombo, house.getAllDevices());
         if (selectedPermissionDevice != null && house.getAllDevices().contains(selectedPermissionDevice)) {
             permissionDeviceCombo.setSelectedItem(selectedPermissionDevice);
+        }
+
+        SmartDevice selectedScheduleDevice = (SmartDevice) scheduleDeviceCombo.getSelectedItem();
+        fillCombo(scheduleDeviceCombo, house.getAllDevices());
+        if (selectedScheduleDevice != null && house.getAllDevices().contains(selectedScheduleDevice)) {
+            scheduleDeviceCombo.setSelectedItem(selectedScheduleDevice);
+        }
+
+        LightDevice selectedRuleLight = (LightDevice) ruleLightCombo.getSelectedItem();
+        fillCombo(ruleLightCombo, allLights());
+        if (selectedRuleLight != null && allLights().contains(selectedRuleLight)) {
+            ruleLightCombo.setSelectedItem(selectedRuleLight);
         }
     }
 
@@ -1458,6 +1689,7 @@ public class SmartHomeApp extends JFrame {
 
         if (!hasDevice) {
             selectedDeviceLabel.setText("Select a device in the table");
+            readingDetailLabel.setText("No live reading selected");
             brightnessSlider.setEnabled(false);
             applyBrightnessButton.setEnabled(false);
             targetSpinner.setEnabled(false);
@@ -1470,6 +1702,7 @@ public class SmartHomeApp extends JFrame {
         selectedDeviceLabel.setText(selectedDevice.getName()
                 + " - " + (room == null ? "no room" : room.getRoom_name())
                 + " - " + deviceType(selectedDevice));
+        readingDetailLabel.setText("Live reading: " + readingFor(selectedDevice));
 
         boolean isLight = selectedDevice instanceof LightDevice;
         brightnessSlider.setEnabled(isLight);
@@ -1485,7 +1718,10 @@ public class SmartHomeApp extends JFrame {
         targetSpinner.setEnabled(isThermostat);
         applyTargetButton.setEnabled(isThermostat);
         if (isThermostat) {
-            targetSpinner.setValue(((ThermostatDevice) selectedDevice).getTargetTemperature());
+            ThermostatDevice thermostat = (ThermostatDevice) selectedDevice;
+            targetSpinner.setValue(thermostat.getTargetTemperature());
+            readingDetailLabel.setText("Live temperature: " + String.format("%.1f C", thermostat.getCurrentTemperature())
+                    + " | target: " + String.format("%.1f C", thermostat.getTargetTemperature()));
         }
     }
 
@@ -1507,6 +1743,45 @@ public class SmartHomeApp extends JFrame {
             rooms.addAll(floor.getRooms());
         }
         return rooms;
+    }
+
+    private List<SensorDevice> allSensors() {
+        List<SensorDevice> sensors = new ArrayList<>();
+        for (SmartDevice device : house.getAllDevices()) {
+            if (device instanceof SensorDevice) {
+                sensors.add((SensorDevice) device);
+            }
+        }
+        return sensors;
+    }
+
+    private List<LightDevice> allLights() {
+        List<LightDevice> lights = new ArrayList<>();
+        for (SmartDevice device : house.getAllDevices()) {
+            if (device instanceof LightDevice) {
+                lights.add((LightDevice) device);
+            }
+        }
+        return lights;
+    }
+
+    private static String readingFor(SmartDevice device) {
+        if (device instanceof ThermostatDevice) {
+            ThermostatDevice thermostat = (ThermostatDevice) device;
+            return String.format("%.1f C (target %.1f C)",
+                    thermostat.getCurrentTemperature(), thermostat.getTargetTemperature());
+        }
+        if (device instanceof SensorDevice) {
+            SensorDevice sensorDevice = (SensorDevice) device;
+            return String.format("%.2f %s", sensorDevice.getCurrentReading(), sensorDevice.getUnit());
+        }
+        if (device instanceof LightDevice) {
+            return ((LightDevice) device).getBrightness() + "% brightness";
+        }
+        if (device instanceof SmartPlugDevice) {
+            return String.format("%.1f W", device.getCurrentPowerUsageWatts());
+        }
+        return String.format("%.2f W", device.getCurrentPowerUsageWatts());
     }
 
     private Room findRoomForDevice(SmartDevice device) {
@@ -1551,7 +1826,7 @@ public class SmartHomeApp extends JFrame {
     }
 
     private void installRenderers() {
-        roomCombo.setRenderer(new DefaultListCellRenderer() {
+        DefaultListCellRenderer roomRenderer = new DefaultListCellRenderer() {
             @Override
             public Component getListCellRendererComponent(JList<?> list, Object value, int index,
                                                           boolean selected, boolean focused) {
@@ -1561,7 +1836,10 @@ public class SmartHomeApp extends JFrame {
                 }
                 return this;
             }
-        });
+        };
+        roomCombo.setRenderer(roomRenderer);
+        createDeviceRoomCombo.setRenderer(roomRenderer);
+        permissionRoomCombo.setRenderer(roomRenderer);
 
         DefaultListCellRenderer userRenderer = new DefaultListCellRenderer() {
             @Override
@@ -1577,6 +1855,7 @@ public class SmartHomeApp extends JFrame {
         };
         memberCombo.setRenderer(userRenderer);
         guestCombo.setRenderer(userRenderer);
+        activeUserCombo.setRenderer(userRenderer);
 
         DefaultListCellRenderer deviceRenderer = new DefaultListCellRenderer() {
             @Override
@@ -1591,6 +1870,33 @@ public class SmartHomeApp extends JFrame {
         };
         permissionDeviceCombo.setRenderer(deviceRenderer);
         alertSourceCombo.setRenderer(deviceRenderer);
+        scheduleDeviceCombo.setRenderer(deviceRenderer);
+        ruleSensorCombo.setRenderer(deviceRenderer);
+        ruleLightCombo.setRenderer(deviceRenderer);
+
+        groupCombo.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                                                          boolean selected, boolean focused) {
+                super.getListCellRendererComponent(list, value, index, selected, focused);
+                if (value instanceof DeviceGroup) {
+                    setText(((DeviceGroup) value).getName());
+                }
+                return this;
+            }
+        });
+
+        sceneCombo.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                                                          boolean selected, boolean focused) {
+                super.getListCellRendererComponent(list, value, index, selected, focused);
+                if (value instanceof Scene) {
+                    setText(((Scene) value).getName());
+                }
+                return this;
+            }
+        });
     }
 
     private JButton navButton(String text, String cardName) {

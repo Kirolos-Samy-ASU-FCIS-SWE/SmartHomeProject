@@ -2,6 +2,8 @@ package Alert_Management;
 
 /** Handles WARNING alerts and marks them for notification. */
 public final class WarningAlertHandler extends AlertHandler {
+    private static final long serialVersionUID = 1L;
+
     private final AlertHistory history;
 
     public WarningAlertHandler(AlertHistory history) {

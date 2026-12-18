@@ -14,6 +14,7 @@ import Automation_Management.TurnDeviceOffCommand;
 import Automation_Management.TurnDeviceOnCommand;
 import Devices_Management.DeviceFactory;
 import Devices_Management.DeviceGroup;
+import Devices_Management.ControlResult;
 import Devices_Management.Creators.DeviceCreator;
 import Devices_Management.LightDevice;
 import Devices_Management.SensorDevice;
@@ -499,6 +500,88 @@ public class Main {
         guiLight.setBrightness(30);
         guiDemo.getSensor().updateReading(1.0);
         check("GUI demo observer/rule works", guiLight.getBrightness() == 100);
+
+        printTitle("14. GUI WORKFLOWS: SCENES, NESTED GROUPS AND READINGS");
+        User guiOwner = guiDemo.getOwner();
+        Room guiLivingRoom = guiHouse.getFloors().get(0).getRooms().get(0);
+        SmartPlugDevice guiPlug = null;
+        ThermostatDevice guiThermostat = null;
+        for (SmartDevice device : guiHouse.getAllDevices()) {
+            if (device instanceof SmartPlugDevice && "TV Plug".equals(device.getName())) {
+                guiPlug = (SmartPlugDevice) device;
+            } else if (device instanceof ThermostatDevice && "Main Thermostat".equals(device.getName())) {
+                guiThermostat = (ThermostatDevice) device;
+            }
+        }
+        check("GUI demo plug found", guiPlug != null);
+        check("GUI demo thermostat found", guiThermostat != null);
+
+        // The device table's Reading/Temp column is backed by these live domain values.
+        guiThermostat.updateCurrentTemperature(29.5);
+        guiDemo.getSensor().updateReading(0.75);
+        check("Thermostat live temperature available", close(guiThermostat.getCurrentTemperature(), 29.5));
+        check("Sensor live reading available", close(guiDemo.getSensor().getCurrentReading(), 0.75));
+        check("Sensor unit available", "Boolean".equals(guiDemo.getSensor().getUnit()));
+
+        // Both DemoData scenes are real Command invokers with distinct targets.
+        Scene guiAway = guiDemo.getAwayScene();
+        Scene guiGoodNight = guiDemo.getGoodNightScene();
+        check("GUI demo has two distinct scenes",
+                guiHouse.getScenesById().size() == 2 && guiAway != null && guiGoodNight != null
+                        && !guiAway.getSceneId().equals(guiGoodNight.getSceneId()));
+        check("Away scene has three commands", guiAway.getCommandCount() == 3);
+        check("Away scene applied", guiHouse.applyScene(guiAway.getSceneId()));
+        check("Away scene turns devices OFF", !guiLight.isStatus() && !guiPlug.isStatus());
+        check("Away scene thermostat target", close(guiThermostat.getTargetTemperature(), 30.0));
+        check("Good Night scene applied", guiHouse.applyScene(guiGoodNight.getSceneId()));
+        check("Good Night scene thermostat target", close(guiThermostat.getTargetTemperature(), 22.0));
+
+        // Nested Composite group: a child group plus a device, exposed by the overview tab.
+        DeviceGroup livingZone = null;
+        DeviceGroup lightingGroup = null;
+        for (DeviceGroup group : guiHouse.getGroupsById().values()) {
+            if ("Living Zone".equals(group.getName())) {
+                livingZone = group;
+            }
+            if ("Lighting Group".equals(group.getName())) {
+                lightingGroup = group;
+            }
+        }
+        check("Nested groups registered", livingZone != null && lightingGroup != null);
+        check("Nested group flattens without duplicate devices",
+                livingZone.getAllDevicesFlattened().size() == 2);
+        double groupWatts = guiLight.getCurrentPowerUsageWatts() + guiPlug.getCurrentPowerUsageWatts();
+        check("Nested group power equals its leaf devices", close(livingZone.getPowerWatts(), groupWatts));
+
+        ControlResult groupOff = guiHouse.controlGroup(guiOwner.getUser_id(), livingZone.getGroupID(), false);
+        check("Owner can turn nested group OFF", groupOff.isAllowed() && groupOff.isFullySuccessful());
+        check("Nested group OFF reached both leaves", !guiLight.isStatus() && !guiPlug.isStatus());
+
+        ControlResult childOn = guiHouse.controlGroup(guiOwner.getUser_id(), lightingGroup.getGroupID(), true);
+        check("Owner can turn child group ON", childOn.isAllowed() && childOn.isFullySuccessful());
+        check("Child group affects only its own device", guiLight.isStatus() && !guiPlug.isStatus());
+
+        User guiGuest = null;
+        for (User candidate : guiHouse.getMembers()) {
+            if (guiHouse.getRole(candidate.getUser_id()) == House.Role.Guest) {
+                guiGuest = candidate;
+                break;
+            }
+        }
+        check("Guest account available for sign-in", guiGuest != null && guiGuest.checkPassword("pw"));
+        ControlResult guestGroupAttempt = guiHouse.controlGroup(
+                guiGuest.getUser_id(), livingZone.getGroupID(), true);
+        check("Guest denied on nested group atomically",
+                !guestGroupAttempt.isAllowed() && guiLight.isStatus() && !guiPlug.isStatus());
+
+        // The Devices tab registers devices through the factory and House permission wrapper.
+        SmartDevice ownerAdded = new DeviceFactory().createDevice("PLUG", "GENERIC", "Owner Added Plug", 5.0);
+        check("Owner registers a device in a room",
+                guiHouse.registerDeviceToRoom(guiOwner.getUser_id(), guiLivingRoom.getRoom_id(), ownerAdded));
+        check("Registered device visible in house", guiHouse.findDeviceById(ownerAdded.getId()) == ownerAdded);
+        SmartDevice guestAdded = new DeviceFactory().createDevice("PLUG", "GENERIC", "Guest Added Plug", 5.0);
+        check("Guest cannot register a device",
+                !guiHouse.registerDeviceToRoom(guiGuest.getUser_id(), guiLivingRoom.getRoom_id(), guestAdded));
 
         printTitle("RESULT");
         System.out.println("All " + checksPassed + " checks passed.");

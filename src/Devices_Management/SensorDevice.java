@@ -12,9 +12,11 @@ import java.util.List;
  * Every new reading is published to registered observers.
  */
 public class SensorDevice extends SmartDevice implements Subject {
+    private static final long serialVersionUID = 1L;
+
     public static final String SENSOR_READING_EVENT = "SENSOR_READING";
 
-    private final List<Observer> observers = new ArrayList<>();
+    private final ArrayList<Observer> observers = new ArrayList<>();
     private SensorType type;
     private Double currentReading; // nullable = no reading yet
 
@@ -71,7 +73,7 @@ public class SensorDevice extends SmartDevice implements Subject {
         return type;
     }
 
-    public void setType(SensorType type) {
+    public final void setType(SensorType type) {
         if (type == null) {
             throw new IllegalArgumentException("Sensor type is required");
         }

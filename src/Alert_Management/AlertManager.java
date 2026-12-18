@@ -7,6 +7,8 @@ import java.io.Serializable;
  * exposes one raiseAlert entry point to the rest of the application.
  */
 public final class AlertManager implements Serializable {
+    private static final long serialVersionUID = 1L;
+
     private final AlertHistory history = new AlertHistory();
     private final AlertHandler chain;
 

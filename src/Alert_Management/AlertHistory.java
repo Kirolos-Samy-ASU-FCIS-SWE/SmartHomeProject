@@ -7,7 +7,9 @@ import java.util.List;
 
 /** Read-only-to-callers history of routed alerts. */
 public final class AlertHistory implements Serializable {
-    private final List<AlertRecord> records = new ArrayList<>();
+    private static final long serialVersionUID = 1L;
+
+    private final ArrayList<AlertRecord> records = new ArrayList<>();
 
     void add(Alert alert, String handlerName, String action) {
         records.add(new AlertRecord(alert, handlerName, action));

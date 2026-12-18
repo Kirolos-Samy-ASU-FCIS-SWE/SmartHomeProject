@@ -11,9 +11,11 @@ import java.util.UUID;
  * a named scene stores command objects and executes them together later.
  */
 public class Scene implements Serializable {
+    private static final long serialVersionUID = 1L;
+
     private final String sceneId;
     private final String name;
-    private final Map<String, Command> commandsByKey = new LinkedHashMap<>();
+    private final LinkedHashMap<String, Command> commandsByKey = new LinkedHashMap<>();
 
     public Scene(String name) {
         if (name == null || name.isBlank()) {

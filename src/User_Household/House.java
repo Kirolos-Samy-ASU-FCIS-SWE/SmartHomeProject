@@ -31,7 +31,12 @@ import java.util.UUID;
  * Household root. It owns membership, rooms/devices, groups, scenes, automation,
  * alerts and energy policies. It never prints: callers render returned data.
  */
+// The owner back-reference added in the constructor is intentional: all final fields are
+// initialized first, and addHome only stores the reference, so no subclass state is read.
+@SuppressWarnings("this-escape")
 public class House extends DeviceGroup implements Serializable {
+    private static final long serialVersionUID = 1L;
+
     // PDF requires owner/member/guest. Admin is an optional extra.
     public enum Role { Owner, Admin, Member, Guest }
 
@@ -39,17 +44,18 @@ public class House extends DeviceGroup implements Serializable {
     private String address;
     private User owner;
 
-    private final List<Floor> floors = new ArrayList<>();
-    private final Map<String, User> membersById = new HashMap<>();
-    private final Map<String, Role> memberRoles = new HashMap<>();
+    // Concrete serializable collections keep the save/load graph lint-clean.
+    private final ArrayList<Floor> floors = new ArrayList<>();
+    private final HashMap<String, User> membersById = new HashMap<>();
+    private final HashMap<String, Role> memberRoles = new HashMap<>();
 
     // Guest access is limited by explicit room/device IDs (per-house permissions).
-    private final Map<String, Set<String>> guestAllowedRoomIds = new HashMap<>();
-    private final Map<String, Set<String>> guestAllowedDeviceIds = new HashMap<>();
+    private final HashMap<String, Set<String>> guestAllowedRoomIds = new HashMap<>();
+    private final HashMap<String, Set<String>> guestAllowedDeviceIds = new HashMap<>();
 
     // Groups and scenes (nested groups + reusable Command-backed scenes).
-    private final Map<String, DeviceGroup> groupsById = new HashMap<>();
-    private final Map<String, Scene> scenesById = new LinkedHashMap<>();
+    private final HashMap<String, DeviceGroup> groupsById = new HashMap<>();
+    private final LinkedHashMap<String, Scene> scenesById = new LinkedHashMap<>();
 
     // Automation and monitoring.
     private final AutomationEngine automationEngine = new AutomationEngine();
@@ -59,7 +65,7 @@ public class House extends DeviceGroup implements Serializable {
     // Baseline is separate from Comfort/Eco/Away and is used only for comparison.
     private final EnergyPolicy baselinePolicy = new BaselinePolicy();
     private EnergyPolicy activePolicy;
-    private final List<EnergyReport> energyReports = new ArrayList<>();
+    private final ArrayList<EnergyReport> energyReports = new ArrayList<>();
 
     public House(String address, User owner) {
         super("House");
@@ -621,7 +627,9 @@ public class House extends DeviceGroup implements Serializable {
         if (groupsById.containsKey(group.getGroupID())) {
             return false;
         }
-        groupsById.put(group.getGroupID(), group);
+        // Register nested groups too: the GUI and House.controlGroup can then target
+        // a child group directly without losing the outer group's flattened actions.
+        registerGroupTree(group);
         // Standalone groups are part of the same Composite tree as floors/rooms.
         boolean alreadyAttached = false;
         for (Controllable child : getChildren()) {
@@ -634,6 +642,15 @@ public class House extends DeviceGroup implements Serializable {
             add(group);
         }
         return true;
+    }
+
+    private void registerGroupTree(DeviceGroup group) {
+        groupsById.put(group.getGroupID(), group);
+        for (Controllable child : group.getChildren()) {
+            if (child instanceof DeviceGroup) {
+                registerGroupTree((DeviceGroup) child);
+            }
+        }
     }
 
     public DeviceGroup findGroupById(String groupId) {

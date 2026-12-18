@@ -7,6 +7,8 @@ import Devices_Management.LightDevice;
  * Keeps the vendor API in sync so policies/energy use the normal SmartHome model.
  */
 public class HueLightAdapter extends LightDevice {
+    private static final long serialVersionUID = 1L;
+
     private final PhilipsHueLightAPI hueApi;
 
     public HueLightAdapter(double powerInWatts, String name, PhilipsHueLightAPI hueApi) {

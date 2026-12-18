@@ -15,10 +15,14 @@ import java.util.UUID;
  * instead of printing, matching DeviceGroup's failure-reporting style.
  */
 public class Room extends DeviceGroup implements Serializable {
+    private static final long serialVersionUID = 1L;
+
     private final String room_id;
     private String room_name;
-    private final List<SmartDevice> devices;
+    private final ArrayList<SmartDevice> devices;
 
+    // Duplicate checks read only the final fields initialized above; no subclass state is used.
+    @SuppressWarnings("this-escape")
     public Room(List<SmartDevice> devices, String room_name) {
         super(room_name);
         this.room_id = UUID.randomUUID().toString();
@@ -112,7 +116,7 @@ public class Room extends DeviceGroup implements Serializable {
         return room_name;
     }
 
-    public void setRoom_name(String room_name) {
+    public final void setRoom_name(String room_name) {
         if (room_name == null || room_name.isBlank()) {
             throw new IllegalArgumentException("room_name is required");
         }

@@ -6,6 +6,8 @@ import User_Household.House;
  * Concrete Command: turns a device ON through House so roles/permissions stay enforced.
  */
 public class TurnDeviceOnCommand implements Command {
+    private static final long serialVersionUID = 1L;
+
     private final House house;
     private final String userId;
     private final String roomId;

@@ -12,12 +12,14 @@ import java.util.UUID;
  * Passwords are stored as salted PBKDF2 hashes, never as plain text.
  */
 public class User implements Serializable {
+    private static final long serialVersionUID = 1L;
+
     private final String user_id;
     private final String userName;
     private final String email;
     private final byte[] passwordSalt;
     private final byte[] passwordHash;
-    private final List<House> homes = new ArrayList<>();
+    private final ArrayList<House> homes = new ArrayList<>();
 
     // Clear order: (userName, email, password)
     public User(String userName, String email, String password) {

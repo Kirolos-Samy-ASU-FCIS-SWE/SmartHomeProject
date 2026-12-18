@@ -13,10 +13,14 @@ import java.util.UUID;
  * Invalid required inputs throw; expected rejections return false.
  */
 public class Floor extends DeviceGroup implements Serializable {
+    private static final long serialVersionUID = 1L;
+
     private final String floor_id;
     private int floor_order;
-    private final List<Room> rooms;
+    private final ArrayList<Room> rooms;
 
+    // Duplicate checks read only the final fields initialized above; no subclass state is used.
+    @SuppressWarnings("this-escape")
     public Floor(List<Room> rooms, int floor_order) {
         super("Floor " + floor_order);
         if (rooms == null) {
@@ -36,7 +40,7 @@ public class Floor extends DeviceGroup implements Serializable {
         this(new ArrayList<>(), floor_order);
     }
 
-    public boolean addRoom(Room room) {
+    public final boolean addRoom(Room room) {
         if (room == null) {
             throw new IllegalArgumentException("room is required");
         }

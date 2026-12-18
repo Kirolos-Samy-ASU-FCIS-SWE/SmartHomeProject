@@ -7,6 +7,8 @@ import User_Household.House;
  * Concrete Command: applies an Energy Policy as a real state change.
  */
 public class ApplyEnergyPolicyCommand implements Command {
+    private static final long serialVersionUID = 1L;
+
     private final House house;
     private final EnergyPolicy policy;
 

@@ -3,6 +3,8 @@ package Devices_Management.Vendors;
 import java.io.Serializable;
 
 public class NestThermostatAPI implements Serializable {
+    private static final long serialVersionUID = 1L;
+
     private String mode = "OFF";
     private double targetCelsius = 22.0;
 
