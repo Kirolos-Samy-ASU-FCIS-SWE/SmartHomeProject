@@ -23,6 +23,9 @@ Observed result:
 - `All 221 checks passed.`
 - `RUN_EXIT:0`
 - GUI process stayed alive with **0 stderr lines** and **0 stdout errors** during the startup smoke test.
+- `git add` / `git commit` print **no `LF will be replaced by CRLF` warnings** after adding `.gitattributes`
+  (`* text=auto eol=lf`, with PNG kept binary). The repository normalizes to LF on every platform.
+- `docs/uml-diagram.mmd` renders with **0 parse errors** in both Mermaid CLI v10.9.1 and v12.2.0.
 
 `Main` is the single deep assertion-based user path. It fails immediately on any broken behavior,
 so the passing count is the regression evidence for every item below.
@@ -59,6 +62,8 @@ so the passing count is the regression evidence for every item below.
 | Nested groups built but not controllable | `House.addGroup(...)` registers the whole group tree; `House.controlGroup(...)` checks every leaf's permission before changing any device; the GUI group selector exposes both the parent and child. | `Main` section 14 proves parent/child actions, flattening, power and atomic guest denial. |
 | Device / rule / schedule creation only in code | GUI adds devices through `DeviceFactory` + `House.registerDeviceToRoom(...)`, configures threshold rules, adds daily schedule rules, and still supports enable/disable and schedule checks. | `Main` sections 13 and 14; GUI smoke test. |
 | Compiler warnings from persistence model | `serialVersionUID` added to serializable classes, interface-typed collection fields changed to serializable concrete types, Swing-only state marked `transient`, and reviewed constructor escapes annotated with reasons. | `javac -Xlint:all` reports 0 warnings. |
+| Git `LF will be replaced by CRLF` notices | Added `.gitattributes` with `* text=auto eol=lf` (and `*.png binary`, `*.svg text eol=lf`), so staging/committing no longer prints conversion warnings despite local `core.autocrlf=true`. | Clean `git add -A --dry-run` and clean commit output. |
+| Mermaid parse error on annotated classes | Older Mermaid versions reject `class X <<annotation>> { ... }` and also reject an annotation split onto its own line before `{`. All 42 annotated classes now place `<<annotation>>` **inside** the braces, the form supported by v10 and v12. | `mmdc` v10.9.1 and v12.2.0 both exit 0; SVG/PNG regenerated from the corrected source. |
 
 ## PDF rubric self-check
 

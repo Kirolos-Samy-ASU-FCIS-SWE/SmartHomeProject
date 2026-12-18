@@ -2,7 +2,8 @@ classDiagram
     direction LR
 
     %% ===== Core device / composite model =====
-    class Controllable <<interface>> {
+    class Controllable {
+        <<interface>>
         +getId() String
         +getName() String
         +turnOn() boolean
@@ -10,7 +11,8 @@ classDiagram
         +getPowerWatts() double
     }
 
-    class SmartDevice <<abstract>> {
+    class SmartDevice {
+        <<abstract>>
         -deviceId: String
         -deviceName: String
         -onlineStatus: DeviceStatus
@@ -40,7 +42,8 @@ classDiagram
         +calculateEnergyKwhForTarget(target: double, hours: double) double
     }
 
-    class SensorDevice <<Subject>> {
+    class SensorDevice {
+        <<Subject>>
         -type: SensorType
         -currentReading: double
         -observers: List~Observer~
@@ -53,7 +56,8 @@ classDiagram
         -currentConsumptionWatts: double
     }
 
-    class DeviceGroup <<Composite>> {
+    class DeviceGroup {
+        <<Composite>>
         -groupID: String
         -groupName: String
         -children: List~Controllable~
@@ -117,7 +121,8 @@ classDiagram
         +findHomeById(houseId: String) House
     }
 
-    class House <<Facade>> {
+    class House {
+        <<Facade>>
         -house_id: String
         -address: String
         -owner: User
@@ -158,31 +163,39 @@ classDiagram
     House ..> Alert : raises
 
     %% ===== Factory Method =====
-    class DeviceCreator <<abstract>> {
+    class DeviceCreator {
+        <<abstract>>
         +create(name: String, powerInWatts: double) SmartDevice
         #validate(name: String, powerInWatts: double) void
     }
 
-    class HueLightCreator <<ConcreteCreator>> {
+    class HueLightCreator {
+        <<ConcreteCreator>>
         +create(name: String, powerInWatts: double) SmartDevice
     }
-    class NestThermostatCreator <<ConcreteCreator>> {
+    class NestThermostatCreator {
+        <<ConcreteCreator>>
         +create(name: String, powerInWatts: double) SmartDevice
     }
-    class GenericLightCreator <<ConcreteCreator>> {
+    class GenericLightCreator {
+        <<ConcreteCreator>>
         +create(name: String, powerInWatts: double) SmartDevice
     }
-    class GenericThermostatCreator <<ConcreteCreator>> {
+    class GenericThermostatCreator {
+        <<ConcreteCreator>>
         +create(name: String, powerInWatts: double) SmartDevice
     }
-    class GenericPlugCreator <<ConcreteCreator>> {
+    class GenericPlugCreator {
+        <<ConcreteCreator>>
         +create(name: String, powerInWatts: double) SmartDevice
     }
-    class MotionSensorCreator <<ConcreteCreator>> {
+    class MotionSensorCreator {
+        <<ConcreteCreator>>
         +create(name: String, powerInWatts: double) SmartDevice
     }
 
-    class DeviceFactory <<FactoryMethodClient>> {
+    class DeviceFactory {
+        <<FactoryMethodClient>>
         -creators: Map~String,DeviceCreator~
         +registerCreator(type: String, vendor: String, creator: DeviceCreator) boolean
         +getCreator(type: String, vendor: String) DeviceCreator
@@ -199,25 +212,29 @@ classDiagram
     DeviceFactory ..> SmartDevice : creates via creator
 
     %% ===== Adapter =====
-    class PhilipsHueLightAPI <<Adaptee>> {
+    class PhilipsHueLightAPI {
+        <<Adaptee>>
         -powered: boolean
         -level: int
         +switchPower(on: boolean) void
         +adjustDimmer(level: int) void
     }
-    class NestThermostatAPI <<Adaptee>> {
+    class NestThermostatAPI {
+        <<Adaptee>>
         -mode: String
         -targetCelsius: double
         +setMode(mode: String) void
         +setTargetCelsius(celsius: double) void
     }
-    class HueLightAdapter <<Adapter>> {
+    class HueLightAdapter {
+        <<Adapter>>
         -hueApi: PhilipsHueLightAPI
         +turnOn() boolean
         +turnOff() boolean
         +setBrightness(brightness: int) void
     }
-    class NestThermostatAdapter <<Adapter>> {
+    class NestThermostatAdapter {
+        <<Adapter>>
         -nestApi: NestThermostatAPI
         +turnOn() boolean
         +turnOff() boolean
@@ -239,10 +256,12 @@ classDiagram
     Vendor *-- SmartDevice : catalog
 
     %% ===== Observer + Command =====
-    class Observer <<interface>> {
+    class Observer {
+        <<interface>>
         +onUpdate(event: AutomationEvent) void
     }
-    class Subject <<interface>> {
+    class Subject {
+        <<interface>>
         +addObserver(observer: Observer) boolean
         +removeObserver(observer: Observer) boolean
         +notifyObservers(event: AutomationEvent) void
@@ -260,37 +279,44 @@ classDiagram
     SensorDevice ..|> Subject
     AutomationEvent <.. SensorDevice : publishes
 
-    class Command <<interface>> {
+    class Command {
+        <<interface>>
         +execute() void
         +getDescription() String
     }
-    class TurnDeviceOnCommand <<ConcreteCommand>> {
+    class TurnDeviceOnCommand {
+        <<ConcreteCommand>>
         -house: House
         -userId: String
         -roomId: String
         -deviceId: String
         +execute() void
     }
-    class TurnDeviceOffCommand <<ConcreteCommand>> {
+    class TurnDeviceOffCommand {
+        <<ConcreteCommand>>
         -house: House
         -userId: String
         -roomId: String
         -deviceId: String
         +execute() void
     }
-    class SetLightBrightnessCommand <<ConcreteCommand>> {
+    class SetLightBrightnessCommand {
+        <<ConcreteCommand>>
         -brightness: int
         +execute() void
     }
-    class SetThermostatTargetCommand <<ConcreteCommand>> {
+    class SetThermostatTargetCommand {
+        <<ConcreteCommand>>
         -targetTemperature: double
         +execute() void
     }
-    class ApplyEnergyPolicyCommand <<ConcreteCommand>> {
+    class ApplyEnergyPolicyCommand {
+        <<ConcreteCommand>>
         -policy: EnergyPolicy
         +execute() void
     }
-    class RaiseAlertCommand <<ConcreteCommand>> {
+    class RaiseAlertCommand {
+        <<ConcreteCommand>>
         -alert: Alert
         +execute() void
     }
@@ -305,11 +331,13 @@ classDiagram
     SetLightBrightnessCommand ..> House : checks permission
     RaiseAlertCommand ..> House : raises alert
 
-    class RuleTriggerType <<enumeration>> {
+    class RuleTriggerType {
+        <<enumeration>>
         EVENT
         SCHEDULE
     }
-    class ConditionOperator <<enumeration>> {
+    class ConditionOperator {
+        <<enumeration>>
         GREATER_THAN
         LESS_THAN
         EQUALS
@@ -322,7 +350,8 @@ classDiagram
         +getDueKey(currentTime: long) String
         +getDescription() String
     }
-    class AutomationRule <<CommandInvoker>> {
+    class AutomationRule {
+        <<CommandInvoker>>
         -ruleId: String
         -name: String
         -enabled: boolean
@@ -334,7 +363,8 @@ classDiagram
         +evaluate(event: AutomationEvent) boolean
         +trigger(reason: String) boolean
     }
-    class Scene <<CommandInvoker>> {
+    class Scene {
+        <<CommandInvoker>>
         -sceneId: String
         -name: String
         -commandsByKey: Map~String,Command~
@@ -342,7 +372,8 @@ classDiagram
         +apply() int
         +getCommandCount() int
     }
-    class AutomationEngine <<Observer>> {
+    class AutomationEngine {
+        <<Observer>>
         -rules: List~AutomationRule~
         -historyLog: List~String~
         +onUpdate(event: AutomationEvent) void
@@ -360,7 +391,8 @@ classDiagram
     Scene o-- Command : stored actions
 
     %% ===== Chain of Responsibility =====
-    class AlertSeverity <<enumeration>> {
+    class AlertSeverity {
+        <<enumeration>>
         INFO
         WARNING
         CRITICAL
@@ -375,22 +407,26 @@ classDiagram
         -message: String
         +describe() String
     }
-    class AlertHandler <<abstract>> {
+    class AlertHandler {
+        <<abstract>>
         -next: AlertHandler
         +setNext(next: AlertHandler) AlertHandler
         +handle(alert: Alert) void
         #canHandle(alert: Alert) boolean
         #process(alert: Alert) void
     }
-    class InfoAlertHandler <<ConcreteHandler>> {
+    class InfoAlertHandler {
+        <<ConcreteHandler>>
         +canHandle(alert: Alert) boolean
         +process(alert: Alert) void
     }
-    class WarningAlertHandler <<ConcreteHandler>> {
+    class WarningAlertHandler {
+        <<ConcreteHandler>>
         +canHandle(alert: Alert) boolean
         +process(alert: Alert) void
     }
-    class CriticalAlertHandler <<ConcreteHandler>> {
+    class CriticalAlertHandler {
+        <<ConcreteHandler>>
         +canHandle(alert: Alert) boolean
         +process(alert: Alert) void
     }
@@ -406,7 +442,8 @@ classDiagram
         +getRecords() List~AlertRecord~
         +clear() void
     }
-    class AlertManager <<ChainClient>> {
+    class AlertManager {
+        <<ChainClient>>
         -history: AlertHistory
         -chain: AlertHandler
         +raiseAlert(alert: Alert) boolean
@@ -425,27 +462,32 @@ classDiagram
     Alert ..> AlertSeverity : classified by
 
     %% ===== Strategy / energy =====
-    class EnergyPolicy <<interface>> {
+    class EnergyPolicy {
+        <<interface>>
         +getName() String
         +apply(device: SmartDevice) void
         +estimateKwh(device: SmartDevice, hours: double) double
     }
-    class BaselinePolicy <<ConcreteStrategy>> {
+    class BaselinePolicy {
+        <<ConcreteStrategy>>
         +getName() String
         +apply(device: SmartDevice) void
         +estimateKwh(device: SmartDevice, hours: double) double
     }
-    class ComfortPolicy <<ConcreteStrategy>> {
+    class ComfortPolicy {
+        <<ConcreteStrategy>>
         +getName() String
         +apply(device: SmartDevice) void
         +estimateKwh(device: SmartDevice, hours: double) double
     }
-    class EcoPolicy <<ConcreteStrategy>> {
+    class EcoPolicy {
+        <<ConcreteStrategy>>
         +getName() String
         +apply(device: SmartDevice) void
         +estimateKwh(device: SmartDevice, hours: double) double
     }
-    class AwayPolicy <<ConcreteStrategy>> {
+    class AwayPolicy {
+        <<ConcreteStrategy>>
         +getName() String
         +apply(device: SmartDevice) void
         +estimateKwh(device: SmartDevice, hours: double) double
