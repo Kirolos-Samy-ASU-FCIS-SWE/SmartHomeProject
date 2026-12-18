@@ -231,7 +231,7 @@ public class SmartHomeApp extends JFrame {
     @SuppressWarnings("this-escape")
     public SmartHomeApp(DemoData.Result demo, User initialUser) {
         applyDemo(demo);
-        if (initialUser != null && demo.getHouse().getRole(initialUser.getUser_id()) != null) {
+        if (initialUser != null && demo.getHouse().household().getRole(initialUser.getUser_id()) != null) {
             this.currentUser = initialUser;
         }
         initComponents();
@@ -309,7 +309,7 @@ public class SmartHomeApp extends JFrame {
     private static User showLoginDialog(DemoData.Result demo) {
         JComboBox<User> accounts = new JComboBox<>();
         accounts.addItem(demo.getOwner());
-        for (User member : demo.getHouse().getMembers()) {
+        for (User member : demo.getHouse().household().getMembers()) {
             if (!member.equals(demo.getOwner())) {
                 accounts.addItem(member);
             }
@@ -321,7 +321,7 @@ public class SmartHomeApp extends JFrame {
                 super.getListCellRendererComponent(list, value, index, selected, focused);
                 if (value instanceof User) {
                     User user = (User) value;
-                    setText(user.getUser_name() + " (" + demo.getHouse().getRole(user.getUser_id()) + ")");
+                    setText(user.getUser_name() + " (" + demo.getHouse().household().getRole(user.getUser_id()) + ")");
                 }
                 return this;
             }
@@ -390,7 +390,7 @@ public class SmartHomeApp extends JFrame {
         try {
             User user = new User(name.getText().trim(), email.getText().trim(),
                     new String(password.getPassword()));
-            if (!house.addMember(user, (House.Role) role.getSelectedItem())) {
+            if (!house.household().addMember(user, (House.Role) role.getSelectedItem())) {
                 throw new IllegalArgumentException("That account could not be added to the household.");
             }
             return user;
@@ -656,7 +656,7 @@ public class SmartHomeApp extends JFrame {
         JButton applyScene = primary("Apply scene");
         applyScene.addActionListener(event -> {
             Scene scene = (Scene) sceneCombo.getSelectedItem();
-            if (scene == null || !house.applyScene(scene.getSceneId())) {
+            if (scene == null || !house.scenes().applyScene(scene.getSceneId())) {
                 showError("Select an available scene.");
                 return;
             }
@@ -851,7 +851,7 @@ public class SmartHomeApp extends JFrame {
         runSchedules.addActionListener(event -> {
             try {
                 long time = Long.parseLong(scheduleTimeField.getText().trim());
-                house.getAutomationEngine().processSchedules(time);
+                house.automation().getAutomationEngine().processSchedules(time);
                 setStatus("Checked schedules at " + time);
                 refreshAll();
             } catch (NumberFormatException ex) {
@@ -890,7 +890,7 @@ public class SmartHomeApp extends JFrame {
         history.add(tableScroll(alertTable), BorderLayout.CENTER);
         JButton clear = secondary("Clear history");
         clear.addActionListener(event -> {
-            house.getAlertHistory().clear();
+            house.automation().getAlertHistory().clear();
             setStatus("Alert history cleared.");
             refreshAll();
         });
@@ -936,7 +936,7 @@ public class SmartHomeApp extends JFrame {
             return;
         }
 
-        if (!house.raiseAlert(alert)) {
+        if (!house.automation().raiseAlert(alert)) {
             showError("No handler accepted that alert.");
             return;
         }
@@ -969,7 +969,7 @@ public class SmartHomeApp extends JFrame {
         });
         compare.addActionListener(event -> {
             List<EnergyPolicy> strategies = Arrays.asList(new ComfortPolicy(), new EcoPolicy(), new AwayPolicy());
-            house.compareEnergyPolicies(strategies, 24.0);
+            house.energy().compareEnergyPolicies(strategies, 24.0);
             setStatus("24-hour comparison refreshed against the baseline.");
             refreshEnergy();
             refreshOverview();
@@ -1071,7 +1071,7 @@ public class SmartHomeApp extends JFrame {
         }
         try {
             User user = new User(name, email, password);
-            if (!house.addMember(user, role)) {
+            if (!house.household().addMember(user, role)) {
                 showError("That user is already a member or would create a second owner.");
                 return;
             }
@@ -1093,7 +1093,7 @@ public class SmartHomeApp extends JFrame {
             showError("Select a member first.");
             return;
         }
-        boolean changed = house.changeMemberRole(
+        boolean changed = house.household().changeMemberRole(
                 currentUser.getUser_id(), target.getUser_id(), newRole);
         if (!changed) {
             showError("Role change denied. Only the owner/admin can change roles, and only the owner can transfer ownership.");
@@ -1116,8 +1116,8 @@ public class SmartHomeApp extends JFrame {
                 return;
             }
             changed = grant
-                    ? house.grantGuestRoomAccess(guest, selectedRoom.getRoom_id())
-                    : house.revokeGuestRoomAccess(guest, selectedRoom.getRoom_id());
+                    ? house.household().grantGuestRoomAccess(guest, selectedRoom.getRoom_id())
+                    : house.household().revokeGuestRoomAccess(guest, selectedRoom.getRoom_id());
         } else {
             SmartDevice device = (SmartDevice) permissionDeviceCombo.getSelectedItem();
             if (guest == null || device == null) {
@@ -1125,8 +1125,8 @@ public class SmartHomeApp extends JFrame {
                 return;
             }
             changed = grant
-                    ? house.grantGuestDeviceAccess(guest, device.getId())
-                    : house.revokeGuestDeviceAccess(guest, device.getId());
+                    ? house.household().grantGuestDeviceAccess(guest, device.getId())
+                    : house.household().revokeGuestDeviceAccess(guest, device.getId());
         }
         setStatus((grant ? "Granted " : "Revoked ") + (room ? "room" : "device")
                 + " access: " + (changed ? "done" : "no change"));
@@ -1141,7 +1141,7 @@ public class SmartHomeApp extends JFrame {
             showError("Select a group.");
             return;
         }
-        ControlResult result = house.controlGroup(currentUser.getUser_id(), group.getGroupID(), turnOn);
+        ControlResult result = house.devices().controlGroup(currentUser.getUser_id(), group.getGroupID(), turnOn);
         String action = turnOn ? "ON" : "OFF";
         if (!result.isAllowed()) {
             groupMessageLabel.setText("Access denied for group " + group.getName() + ".");
@@ -1188,7 +1188,7 @@ public class SmartHomeApp extends JFrame {
         }
         try {
             SmartDevice device = new DeviceFactory().createDevice(type, vendor, name, power);
-            boolean registered = house.registerDeviceToRoom(currentUser.getUser_id(), room.getRoom_id(), device);
+            boolean registered = house.devices().registerDeviceToRoom(currentUser.getUser_id(), room.getRoom_id(), device);
             if (!registered) {
                 showError("Device was not registered. Only Owner/Admin can register devices, and room/device must be valid.");
                 return;
@@ -1221,11 +1221,11 @@ public class SmartHomeApp extends JFrame {
             AutomationRule rule = AutomationRule.forEvent(ruleId, name, operator, threshold,
                     new SetLightBrightnessCommand(house, currentUser.getUser_id(),
                             room.getRoom_id(), light.getId(), 100));
-            if (!house.getAutomationEngine().registerRule(rule)) {
+            if (!house.automation().getAutomationEngine().registerRule(rule)) {
                 showError("A rule with that ID already exists.");
                 return;
             }
-            source.addObserver(house.getAutomationEngine());
+            source.addObserver(house.automation().getAutomationEngine());
             ruleIdField.setText("");
             ruleNameField.setText("");
             setStatus("Rule '" + name + "' registered.");
@@ -1262,7 +1262,7 @@ public class SmartHomeApp extends JFrame {
                     schedule,
                     new TurnDeviceOnCommand(house, currentUser.getUser_id(),
                             room.getRoom_id(), device.getId()));
-            if (!house.getAutomationEngine().registerRule(rule)) {
+            if (!house.automation().getAutomationEngine().registerRule(rule)) {
                 showError("A rule with that ID already exists.");
                 return;
             }
@@ -1282,7 +1282,7 @@ public class SmartHomeApp extends JFrame {
             showError("Select a room.");
             return;
         }
-        ControlResult result = house.controlRoom(currentUser.getUser_id(), room.getRoom_id(), turnOn);
+        ControlResult result = house.devices().controlRoom(currentUser.getUser_id(), room.getRoom_id(), turnOn);
         String action = turnOn ? "ON" : "OFF";
         if (!result.isAllowed()) {
             overviewMessageLabel.setText("Access denied for " + room.getRoom_name() + ".");
@@ -1352,9 +1352,9 @@ public class SmartHomeApp extends JFrame {
             return;
         }
         boolean ok = report
-                ? house.reportDeviceFault(currentUser.getUser_id(), room.getRoom_id(),
+                ? house.devices().reportDeviceFault(currentUser.getUser_id(), room.getRoom_id(),
                         selectedDevice.getId(), "Reported from dashboard")
-                : house.clearDeviceFault(currentUser.getUser_id(), room.getRoom_id(), selectedDevice.getId());
+                : house.devices().clearDeviceFault(currentUser.getUser_id(), room.getRoom_id(), selectedDevice.getId());
         setStatus(ok ? (report ? "Fault reported." : "Fault cleared.")
                 : "Only the owner/admin can manage faults.");
         refreshAll();
@@ -1366,7 +1366,7 @@ public class SmartHomeApp extends JFrame {
             showError("Select a device that belongs to a room.");
             return;
         }
-        boolean ok = house.setDeviceOnline(currentUser.getUser_id(), room.getRoom_id(),
+        boolean ok = house.devices().setDeviceOnline(currentUser.getUser_id(), room.getRoom_id(),
                 selectedDevice.getId(), online);
         setStatus(ok ? (online ? "Device simulated online." : "Device simulated offline.")
                 : "Only the owner/admin can change connection state.");
@@ -1434,7 +1434,7 @@ public class SmartHomeApp extends JFrame {
     }
 
     private static SensorDevice findSensor(House targetHouse) {
-        for (SmartDevice device : targetHouse.getAllDevices()) {
+        for (SmartDevice device : targetHouse.devices().getAllDevices()) {
             if (device instanceof SensorDevice) {
                 return (SensorDevice) device;
             }
@@ -1443,7 +1443,7 @@ public class SmartHomeApp extends JFrame {
     }
 
     private static Scene findScene(House targetHouse, String sceneName) {
-        for (Scene scene : targetHouse.getScenesById().values()) {
+        for (Scene scene : targetHouse.scenes().getScenesById().values()) {
             if (sceneName.equals(scene.getName())) {
                 return scene;
             }
@@ -1468,15 +1468,15 @@ public class SmartHomeApp extends JFrame {
             return;
         }
         int roomCount = 0;
-        for (User_Household.Floor floor : house.getFloors()) {
+        for (User_Household.Floor floor : house.devices().getFloors()) {
             roomCount += floor.getRooms().size();
         }
-        double liveWatts = house.getPowerWatts();
-        devicesMetric.setText(String.valueOf(house.getAllDevices().size()));
+        double liveWatts = house.devices().getPowerWatts();
+        devicesMetric.setText(String.valueOf(house.devices().getAllDevices().size()));
         roomsMetric.setText(String.valueOf(roomCount));
-        membersMetric.setText(String.valueOf(house.getMembers().size()));
-        alertsMetric.setText(String.valueOf(house.getAlertHistory().size()));
-        policyMetric.setText(house.getActivePolicy() == null ? "None" : house.getActivePolicy().getName());
+        membersMetric.setText(String.valueOf(house.household().getMembers().size()));
+        alertsMetric.setText(String.valueOf(house.automation().getAlertHistory().size()));
+        policyMetric.setText(house.energy().getActivePolicy() == null ? "None" : house.energy().getActivePolicy().getName());
         wattsMetric.setText(String.format("%.1f W", liveWatts));
 
         Room selectedRoom = (Room) roomCombo.getSelectedItem();
@@ -1486,14 +1486,14 @@ public class SmartHomeApp extends JFrame {
         }
 
         DeviceGroup selectedGroup = (DeviceGroup) groupCombo.getSelectedItem();
-        fillCombo(groupCombo, new ArrayList<>(house.getGroupsById().values()));
-        if (selectedGroup != null && house.getGroupsById().containsKey(selectedGroup.getGroupID())) {
+        fillCombo(groupCombo, new ArrayList<>(house.devices().getGroupsById().values()));
+        if (selectedGroup != null && house.devices().getGroupsById().containsKey(selectedGroup.getGroupID())) {
             groupCombo.setSelectedItem(selectedGroup);
         }
 
         Scene selectedScene = (Scene) sceneCombo.getSelectedItem();
-        fillCombo(sceneCombo, new ArrayList<>(house.getScenesById().values()));
-        if (selectedScene != null && house.getScenesById().containsKey(selectedScene.getSceneId())) {
+        fillCombo(sceneCombo, new ArrayList<>(house.scenes().getScenesById().values()));
+        if (selectedScene != null && house.scenes().getScenesById().containsKey(selectedScene.getSceneId())) {
             sceneCombo.setSelectedItem(selectedScene);
         }
 
@@ -1504,7 +1504,7 @@ public class SmartHomeApp extends JFrame {
         String selectedId = selectedDevice == null ? null : selectedDevice.getId();
         visibleDevices.clear();
         deviceModel.setRowCount(0);
-        for (SmartDevice device : house.getAllDevices()) {
+        for (SmartDevice device : house.devices().getAllDevices()) {
             visibleDevices.add(device);
             deviceModel.addRow(new Object[]{
                     device.getName(),
@@ -1531,7 +1531,7 @@ public class SmartHomeApp extends JFrame {
     private void refreshAutomation() {
         visibleRules.clear();
         ruleModel.setRowCount(0);
-        AutomationEngine engine = house.getAutomationEngine();
+        AutomationEngine engine = house.automation().getAutomationEngine();
         for (AutomationRule rule : engine.getRules()) {
             visibleRules.add(rule);
             ruleModel.addRow(new Object[]{
@@ -1566,7 +1566,7 @@ public class SmartHomeApp extends JFrame {
 
     private void refreshAlerts() {
         alertModel.setRowCount(0);
-        for (AlertRecord record : house.getAlertHistory().getRecords()) {
+        for (AlertRecord record : house.automation().getAlertHistory().getRecords()) {
             Alert alert = record.getAlert();
             alertModel.addRow(new Object[]{
                     Instant.ofEpochMilli(alert.getTimestampEpochMillis()).toString(),
@@ -1579,15 +1579,15 @@ public class SmartHomeApp extends JFrame {
             });
         }
         SmartDevice selectedSource = (SmartDevice) alertSourceCombo.getSelectedItem();
-        fillCombo(alertSourceCombo, house.getAllDevices());
-        if (selectedSource != null && house.getAllDevices().contains(selectedSource)) {
+        fillCombo(alertSourceCombo, house.devices().getAllDevices());
+        if (selectedSource != null && house.devices().getAllDevices().contains(selectedSource)) {
             alertSourceCombo.setSelectedItem(selectedSource);
         }
     }
 
     private void refreshEnergy() {
         reportModel.setRowCount(0);
-        for (EnergyReport report : house.getEnergyReports()) {
+        for (EnergyReport report : house.energy().getEnergyReports()) {
             reportModel.addRow(new Object[]{
                     report.getPolicyName(),
                     String.format("%.5f", report.getTotalKwh()),
@@ -1596,9 +1596,9 @@ public class SmartHomeApp extends JFrame {
                     String.format("%.2f", report.getSavingsPercent())
             });
         }
-        String active = house.getActivePolicy() == null ? "None" : house.getActivePolicy().getName();
-        double liveKwh = house.calculateTotalEnergyKwh(24.0);
-        double baselineKwh = house.calculateTotalEnergyKwh(house.getBaselinePolicy(), 24.0);
+        String active = house.energy().getActivePolicy() == null ? "None" : house.energy().getActivePolicy().getName();
+        double liveKwh = house.energy().calculateTotalEnergyKwh(24.0);
+        double baselineKwh = house.energy().calculateTotalEnergyKwh(house.energy().getBaselinePolicy(), 24.0);
         energySummaryArea.setText(
                 "Active policy: " + active + System.lineSeparator()
                         + "Live 24h total: " + String.format("%.5f", liveKwh) + " kWh" + System.lineSeparator()
@@ -1610,29 +1610,29 @@ public class SmartHomeApp extends JFrame {
 
     private void refreshHousehold() {
         memberModel.setRowCount(0);
-        for (User user : house.getMembers()) {
+        for (User user : house.household().getMembers()) {
             memberModel.addRow(new Object[]{
                     user.getUser_name(), user.getEmail(), roleOf(user)
             });
         }
 
         User selectedMember = (User) memberCombo.getSelectedItem();
-        fillCombo(memberCombo, house.getMembers());
-        if (selectedMember != null && house.getMembers().contains(selectedMember)) {
+        fillCombo(memberCombo, house.household().getMembers());
+        if (selectedMember != null && house.household().getMembers().contains(selectedMember)) {
             memberCombo.setSelectedItem(selectedMember);
         }
 
         User selectedActive = (User) activeUserCombo.getSelectedItem();
-        fillCombo(activeUserCombo, house.getMembers());
-        if (currentUser != null && house.getMembers().contains(currentUser)) {
+        fillCombo(activeUserCombo, house.household().getMembers());
+        if (currentUser != null && house.household().getMembers().contains(currentUser)) {
             activeUserCombo.setSelectedItem(currentUser);
-        } else if (selectedActive != null && house.getMembers().contains(selectedActive)) {
+        } else if (selectedActive != null && house.household().getMembers().contains(selectedActive)) {
             activeUserCombo.setSelectedItem(selectedActive);
         }
 
         List<User> guests = new ArrayList<>();
-        for (User user : house.getMembers()) {
-            if (house.getRole(user.getUser_id()) == House.Role.Guest) {
+        for (User user : house.household().getMembers()) {
+            if (house.household().getRole(user.getUser_id()) == House.Role.Guest) {
                 guests.add(user);
             }
         }
@@ -1655,14 +1655,14 @@ public class SmartHomeApp extends JFrame {
         }
 
         SmartDevice selectedPermissionDevice = (SmartDevice) permissionDeviceCombo.getSelectedItem();
-        fillCombo(permissionDeviceCombo, house.getAllDevices());
-        if (selectedPermissionDevice != null && house.getAllDevices().contains(selectedPermissionDevice)) {
+        fillCombo(permissionDeviceCombo, house.devices().getAllDevices());
+        if (selectedPermissionDevice != null && house.devices().getAllDevices().contains(selectedPermissionDevice)) {
             permissionDeviceCombo.setSelectedItem(selectedPermissionDevice);
         }
 
         SmartDevice selectedScheduleDevice = (SmartDevice) scheduleDeviceCombo.getSelectedItem();
-        fillCombo(scheduleDeviceCombo, house.getAllDevices());
-        if (selectedScheduleDevice != null && house.getAllDevices().contains(selectedScheduleDevice)) {
+        fillCombo(scheduleDeviceCombo, house.devices().getAllDevices());
+        if (selectedScheduleDevice != null && house.devices().getAllDevices().contains(selectedScheduleDevice)) {
             scheduleDeviceCombo.setSelectedItem(selectedScheduleDevice);
         }
 
@@ -1728,18 +1728,18 @@ public class SmartHomeApp extends JFrame {
     // ---------- Small helpers ----------
 
     private boolean canManageState() {
-        House.Role role = house.getRole(currentUser.getUser_id());
+        House.Role role = house.household().getRole(currentUser.getUser_id());
         return role == House.Role.Owner || role == House.Role.Admin;
     }
 
     private String roleOf(User user) {
-        House.Role role = house.getRole(user.getUser_id());
+        House.Role role = house.household().getRole(user.getUser_id());
         return role == null ? "Non-member" : role.name();
     }
 
     private List<Room> allRooms() {
         List<Room> rooms = new ArrayList<>();
-        for (User_Household.Floor floor : house.getFloors()) {
+        for (User_Household.Floor floor : house.devices().getFloors()) {
             rooms.addAll(floor.getRooms());
         }
         return rooms;
@@ -1747,7 +1747,7 @@ public class SmartHomeApp extends JFrame {
 
     private List<SensorDevice> allSensors() {
         List<SensorDevice> sensors = new ArrayList<>();
-        for (SmartDevice device : house.getAllDevices()) {
+        for (SmartDevice device : house.devices().getAllDevices()) {
             if (device instanceof SensorDevice) {
                 sensors.add((SensorDevice) device);
             }
@@ -1757,7 +1757,7 @@ public class SmartHomeApp extends JFrame {
 
     private List<LightDevice> allLights() {
         List<LightDevice> lights = new ArrayList<>();
-        for (SmartDevice device : house.getAllDevices()) {
+        for (SmartDevice device : house.devices().getAllDevices()) {
             if (device instanceof LightDevice) {
                 lights.add((LightDevice) device);
             }

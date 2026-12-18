@@ -50,14 +50,14 @@ public final class DemoData {
         Room livingRoom = new Room(Arrays.asList(light, thermostat, plug), "Living Room");
         Room hall = new Room(Arrays.asList(motionSensor), "Hall");
         Floor floor = new Floor(Arrays.asList(livingRoom, hall), 0);
-        house.addFloor(floor);
+        house.devices().addFloor(floor);
 
         User member = new User("member", "member@smarthome.demo", "pw");
         User guest = new User("guest", "guest@smarthome.demo", "pw");
-        house.addMember(member, House.Role.Member);
-        house.addMember(guest, House.Role.Guest);
-        house.grantGuestRoomAccess(guest, livingRoom.getRoom_id());
-        house.grantGuestDeviceAccess(guest, light.getId());
+        house.household().addMember(member, House.Role.Member);
+        house.household().addMember(guest, House.Role.Guest);
+        house.household().grantGuestRoomAccess(guest, livingRoom.getRoom_id());
+        house.household().grantGuestDeviceAccess(guest, light.getId());
 
         // Nested Composite group: lighting is a child of the living-zone group.
         // The same devices also belong to rooms, so House.getAllDevices() de-duplicates by ID.
@@ -66,7 +66,7 @@ public final class DemoData {
         DeviceGroup livingZone = new DeviceGroup("Living Zone");
         livingZone.addGroup(lighting);
         livingZone.addDevice(plug);
-        house.addGroup(livingZone);
+        house.devices().addGroup(livingZone);
 
         Scene goodNight = new Scene("Good Night");
         goodNight.addCommand("light-off",
@@ -76,7 +76,7 @@ public final class DemoData {
         goodNight.addCommand("thermostat-night",
                 new SetThermostatTargetCommand(house, owner.getUser_id(), livingRoom.getRoom_id(),
                         thermostat.getId(), 22.0));
-        house.addScene(goodNight);
+        house.scenes().addScene(goodNight);
 
         Scene away = new Scene("Away");
         away.addCommand("away-light-off",
@@ -86,9 +86,9 @@ public final class DemoData {
         away.addCommand("away-thermostat",
                 new SetThermostatTargetCommand(house, owner.getUser_id(), livingRoom.getRoom_id(),
                         thermostat.getId(), 30.0));
-        house.addScene(away);
+        house.scenes().addScene(away);
 
-        AutomationEngine engine = house.getAutomationEngine();
+        AutomationEngine engine = house.automation().getAutomationEngine();
         motionSensor.addObserver(engine);
         engine.registerRule(AutomationRule.forEvent(
                 "DEMO-MOTION",
@@ -116,7 +116,7 @@ public final class DemoData {
                 morning,
                 new TurnDeviceOnCommand(house, owner.getUser_id(), livingRoom.getRoom_id(), plug.getId())));
 
-        house.raiseAlert(new Alert(AlertSeverity.INFO, motionSensor.getId(), motionSensor.getName(),
+        house.automation().raiseAlert(new Alert(AlertSeverity.INFO, motionSensor.getId(), motionSensor.getName(),
                 "SYSTEM", null, "Demo household loaded"));
 
         return new Result(owner, house, motionSensor, goodNight, away, demoDueMillis);

@@ -1,6 +1,6 @@
 package Devices_Management;
 
-public class ThermostatDevice extends SmartDevice {
+public class ThermostatDevice extends SmartDevice implements TemperatureControllable {
     private static final long serialVersionUID = 1L;
 
     private double targetTemperature;  // setting (user-controlled)

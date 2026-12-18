@@ -1,6 +1,6 @@
 package Devices_Management;
 
-public class LightDevice extends SmartDevice {
+public class LightDevice extends SmartDevice implements Dimmable {
     private static final long serialVersionUID = 1L;
 
     private int brightness; // 0-100
