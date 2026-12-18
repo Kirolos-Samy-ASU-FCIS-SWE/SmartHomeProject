@@ -104,6 +104,30 @@ public abstract class SmartDevice implements Controllable {
         return (getCurrentPowerUsageWatts() * hours) / 1000.0;
     }
 
+    /**
+     * Apply a policy's proposed settings. The base rule covers switchable loads;
+     * thermostats and sensors override it because they must stay on for monitoring.
+     */
+    public void applySettings(DeviceSettings settings) {
+        if (settings == null) {
+            return;
+        }
+        if (settings.isSwitchOff()) {
+            turnOff();
+        }
+    }
+
+    /** Read-only what-if estimate for a proposed setting; never changes device state. */
+    public double estimateKwh(DeviceSettings settings, double hours) {
+        if (!Double.isFinite(hours) || hours < 0) {
+            throw new IllegalArgumentException("hours cannot be negative");
+        }
+        if (!isStatus() || settings == null || settings.isSwitchOff()) {
+            return 0.0;
+        }
+        return calculateEnergyKwh(hours);
+    }
+
     @Override
     public String getId() {
         return deviceId;

@@ -49,6 +49,28 @@ public class ThermostatDevice extends SmartDevice {
         return (watts * hours) / 1000.0;
     }
 
+    @Override
+    public void applySettings(DeviceSettings settings) {
+        // A thermostat stays on (monitoring/heating continues while away); only its target changes.
+        if (settings != null && settings.getTargetTemperature() != null) {
+            setTargetTemperature(settings.getTargetTemperature());
+        }
+    }
+
+    @Override
+    public double estimateKwh(DeviceSettings settings, double hours) {
+        if (!Double.isFinite(hours) || hours < 0) {
+            throw new IllegalArgumentException("hours cannot be negative");
+        }
+        if (!isStatus()) {
+            return 0.0;
+        }
+        if (settings != null && settings.getTargetTemperature() != null) {
+            return calculateEnergyKwhForTarget(settings.getTargetTemperature(), hours);
+        }
+        return calculateEnergyKwh(hours);
+    }
+
     public final double getTargetTemperature() {
         return targetTemperature;
     }

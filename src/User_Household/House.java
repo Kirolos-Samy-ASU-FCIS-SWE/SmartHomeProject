@@ -5,6 +5,7 @@ import Alert_Management.AlertHistory;
 import Alert_Management.AlertManager;
 import Automation_Management.AutomationEngine;
 import Automation_Management.Scene;
+import Core_Contracts.DeviceController;
 import Devices_Management.Controllable;
 import Devices_Management.ControlResult;
 import Devices_Management.DeviceGroup;
@@ -34,7 +35,7 @@ import java.util.UUID;
 // The owner back-reference added in the constructor is intentional: all final fields are
 // initialized first, and addHome only stores the reference, so no subclass state is read.
 @SuppressWarnings("this-escape")
-public class House extends DeviceGroup implements Serializable {
+public class House extends DeviceGroup implements DeviceController, Serializable {
     private static final long serialVersionUID = 1L;
 
     // PDF requires owner/member/guest. Admin is an optional extra.

@@ -1,28 +1,26 @@
 package Automation_Management;
 
+import Core_Contracts.DeviceController;
 import Energy_Management.EnergyPolicy;
-import User_Household.House;
 
-/**
- * Concrete Command: applies an Energy Policy as a real state change.
- */
+/** Concrete Command: applies an energy policy as a real, permission-aware state change. */
 public class ApplyEnergyPolicyCommand implements Command {
     private static final long serialVersionUID = 1L;
 
-    private final House house;
+    private final DeviceController controller;
     private final EnergyPolicy policy;
 
-    public ApplyEnergyPolicyCommand(House house, EnergyPolicy policy) {
-        if (house == null || policy == null) {
-            throw new IllegalArgumentException("house and policy are required");
+    public ApplyEnergyPolicyCommand(DeviceController controller, EnergyPolicy policy) {
+        if (controller == null || policy == null) {
+            throw new IllegalArgumentException("controller and policy are required");
         }
-        this.house = house;
+        this.controller = controller;
         this.policy = policy;
     }
 
     @Override
     public void execute() {
-        house.applyEnergyPolicy(policy);
+        controller.applyEnergyPolicy(policy);
     }
 
     @Override

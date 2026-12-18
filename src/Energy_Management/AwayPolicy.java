@@ -1,11 +1,13 @@
 package Energy_Management;
 
-import Devices_Management.*;
+import Devices_Management.DeviceSettings;
+import Devices_Management.SmartDevice;
 
+/** Away strategy: switchable loads off, thermostat set back, sensors still on. */
 public class AwayPolicy implements EnergyPolicy {
     private static final long serialVersionUID = 1L;
 
-    private static final double AWAY_TARGET_TEMPERATURE = 30.0;
+    private static final DeviceSettings SETTINGS = DeviceSettings.awaySettings();
 
     @Override
     public String getName() {
@@ -14,29 +16,9 @@ public class AwayPolicy implements EnergyPolicy {
 
     @Override
     public void apply(SmartDevice device) {
-        if (device == null) {
-            return;
+        if (device != null) {
+            device.applySettings(SETTINGS);
         }
-
-        if (device instanceof LightDevice) {
-            LightDevice light = (LightDevice) device;
-            light.turnOff();
-            return;
-        }
-
-        if (device instanceof ThermostatDevice) {
-            ThermostatDevice thermostat = (ThermostatDevice) device;
-            thermostat.setTargetTemperature(AWAY_TARGET_TEMPERATURE);
-            return;
-        }
-
-        if (device instanceof SmartPlugDevice) {
-            SmartPlugDevice plug = (SmartPlugDevice) device;
-            plug.turnOff();
-            return;
-        }
-
-        // Sensors: leave unchanged (monitoring may still be needed while away).
     }
 
     @Override
@@ -44,25 +26,9 @@ public class AwayPolicy implements EnergyPolicy {
         if (!Double.isFinite(hours) || hours < 0) {
             throw new IllegalArgumentException("hours cannot be negative");
         }
-        if (device == null || !device.isStatus()) {
+        if (device == null) {
             return 0.0;
         }
-
-        if (device instanceof LightDevice) {
-            // Away = nobody home, so lights should be off.
-            return 0.0;
-        }
-
-        if (device instanceof SmartPlugDevice) {
-            // Away = plug-connected appliances should be off.
-            return 0.0;
-        }
-
-        if (device instanceof ThermostatDevice) {
-            ThermostatDevice thermostat = (ThermostatDevice) device;
-            return thermostat.calculateEnergyKwhForTarget(AWAY_TARGET_TEMPERATURE, hours);
-        }
-
-        return device.calculateEnergyKwh(hours);
+        return device.estimateKwh(SETTINGS, hours);
     }
 }

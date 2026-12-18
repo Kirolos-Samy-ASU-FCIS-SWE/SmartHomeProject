@@ -1,14 +1,16 @@
 package Energy_Management;
 
-import Devices_Management.LightDevice;
+import Devices_Management.DeviceSettings;
 import Devices_Management.SmartDevice;
-import Devices_Management.ThermostatDevice;
 
+/**
+ * Fixed comparison yardstick. It never changes device state; it only describes
+ * the "normal" settings used for read-only what-if estimates.
+ */
 public class BaselinePolicy implements EnergyPolicy {
     private static final long serialVersionUID = 1L;
 
-    private static final int NORMAL_BRIGHTNESS = 100;
-    private static final double NORMAL_TARGET_TEMPERATURE = 25.0;
+    private static final DeviceSettings SETTINGS = DeviceSettings.baselineSettings();
 
     @Override
     public String getName() {
@@ -25,20 +27,9 @@ public class BaselinePolicy implements EnergyPolicy {
         if (!Double.isFinite(hours) || hours < 0) {
             throw new IllegalArgumentException("hours cannot be negative");
         }
-        if (device == null || !device.isStatus()) {
+        if (device == null) {
             return 0.0;
         }
-
-        if (device instanceof LightDevice) {
-            LightDevice light = (LightDevice) device;
-            return light.calculateEnergyKwhForBrightness(NORMAL_BRIGHTNESS, hours);
-        }
-
-        if (device instanceof ThermostatDevice) {
-            ThermostatDevice thermostat = (ThermostatDevice) device;
-            return thermostat.calculateEnergyKwhForTarget(NORMAL_TARGET_TEMPERATURE, hours);
-        }
-
-        return device.calculateEnergyKwh(hours);
+        return device.estimateKwh(SETTINGS, hours);
     }
 }

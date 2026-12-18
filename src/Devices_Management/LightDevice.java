@@ -44,6 +44,31 @@ public class LightDevice extends SmartDevice {
         return (watts * hours) / 1000.0;
     }
 
+    @Override
+    public void applySettings(DeviceSettings settings) {
+        if (settings == null) {
+            return;
+        }
+        super.applySettings(settings); // handles switchOff
+        if (!settings.isSwitchOff() && settings.getBrightness() != null && isStatus()) {
+            setBrightness(settings.getBrightness());
+        }
+    }
+
+    @Override
+    public double estimateKwh(DeviceSettings settings, double hours) {
+        if (!Double.isFinite(hours) || hours < 0) {
+            throw new IllegalArgumentException("hours cannot be negative");
+        }
+        if (!isStatus() || settings == null || settings.isSwitchOff()) {
+            return 0.0;
+        }
+        if (settings.getBrightness() != null) {
+            return calculateEnergyKwhForBrightness(settings.getBrightness(), hours);
+        }
+        return calculateEnergyKwh(hours);
+    }
+
     public int getBrightness() {
         return brightness;
     }

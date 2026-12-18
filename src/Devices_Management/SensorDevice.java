@@ -80,6 +80,19 @@ public class SensorDevice extends SmartDevice implements Subject {
         this.type = type;
     }
 
+    @Override
+    public void applySettings(DeviceSettings settings) {
+        // Sensors keep monitoring in every policy, including Away.
+    }
+
+    @Override
+    public double estimateKwh(DeviceSettings settings, double hours) {
+        if (!Double.isFinite(hours) || hours < 0) {
+            throw new IllegalArgumentException("hours cannot be negative");
+        }
+        return isStatus() ? calculateEnergyKwh(hours) : 0.0;
+    }
+
     // Unit is derived from the type, so it can never go out of sync.
     public String getUnit() {
         return type.getUnit();
