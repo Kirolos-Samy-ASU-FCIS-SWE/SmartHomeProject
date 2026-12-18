@@ -1,98 +1,70 @@
 package Devices_Management;
 
+/** Dimmable light. Power scales linearly with brightness. */
 public class LightDevice extends SmartDevice implements Dimmable {
-    private static final long serialVersionUID = 1L;
-
-    private int brightness; // 0-100
+    private int brightness;
     private String colorHex;
 
-    // Adapters override setBrightness but null-check their vendor API before using it,
-    // so this constructor call cannot observe uninitialized subclass state.
+    // Adapters override setBrightness but null-check their API until it is assigned.
     @SuppressWarnings("this-escape")
-    public LightDevice(String deviceName, boolean isOnline, double powerInWatts, int brightness, String colorHex) {
-        super(deviceName, isOnline, powerInWatts);
+    public LightDevice(String name, boolean online, double watts, int brightness,
+                       String colorHex, Vendor vendor) {
+        super(name, online, watts, vendor);
         setBrightness(brightness);
         setColorHex(colorHex);
     }
 
-    // Constructor used by the GitHub factory/adapter side of the project.
-    public LightDevice(String deviceName, double powerInWatts, int brightness, String colorHex) {
-        this(deviceName, true, powerInWatts, brightness, colorHex);
+    public LightDevice(String name, double watts, int brightness, String colorHex, Vendor vendor) {
+        this(name, true, watts, brightness, colorHex, vendor);
     }
 
     @Override
     public double getCurrentPowerUsageWatts() {
-        if (!isStatus()) {
-            return 0.0;
-        }
-        return getPowerInWatts() * (brightness / 100.0);
+        return isStatus() ? getPowerInWatts() * (brightness / 100.0) : 0.0;
     }
 
-    // What-if calculation: uses a proposed brightness without changing this device.
-    public double calculateEnergyKwhForBrightness(int brightness, double hours) {
-        if (!Double.isFinite(hours) || hours < 0) {
-            throw new IllegalArgumentException("hours cannot be negative");
+    /** What-if estimate for a proposed brightness; does not change this device. */
+    public double calculateEnergyKwhForBrightness(int proposedBrightness, double hours) {
+        if (proposedBrightness < 0 || proposedBrightness > 100) {
+            throw new IllegalArgumentException("brightness must be 0-100");
         }
-        if (brightness < 0 || brightness > 100) {
-            throw new IllegalArgumentException("brightness must be between 0 and 100");
-        }
-        if (!isStatus()) {
-            return 0.0;
-        }
-
-        double watts = getPowerInWatts() * (brightness / 100.0);
-        return (watts * hours) / 1000.0;
+        if (hours < 0) { throw new IllegalArgumentException("hours cannot be negative"); }
+        return isStatus() ? (getPowerInWatts() * (proposedBrightness / 100.0) * hours) / 1000.0 : 0.0;
     }
 
     @Override
     public void applySettings(DeviceSettings settings) {
-        if (settings == null) {
-            return;
-        }
-        super.applySettings(settings); // handles switchOff
-        if (!settings.isSwitchOff() && settings.getBrightness() != null && isStatus()) {
-            setBrightness(settings.getBrightness());
+        if (settings == null) { return; }
+        super.applySettings(settings);
+        if (!settings.switchOff && settings.brightness != null && isStatus()) {
+            setBrightness(settings.brightness);
         }
     }
 
     @Override
     public double estimateKwh(DeviceSettings settings, double hours) {
-        if (!Double.isFinite(hours) || hours < 0) {
-            throw new IllegalArgumentException("hours cannot be negative");
-        }
-        if (!isStatus() || settings == null || settings.isSwitchOff()) {
-            return 0.0;
-        }
-        if (settings.getBrightness() != null) {
-            return calculateEnergyKwhForBrightness(settings.getBrightness(), hours);
-        }
+        if (hours < 0) { throw new IllegalArgumentException("hours cannot be negative"); }
+        if (settings == null || settings.switchOff || !isStatus()) { return 0.0; }
+        if (settings.brightness != null) { return calculateEnergyKwhForBrightness(settings.brightness, hours); }
         return calculateEnergyKwh(hours);
     }
 
-    public int getBrightness() {
-        return brightness;
-    }
-
+    @Override
     public void setBrightness(int brightness) {
-        if (brightness < 0 || brightness > 100) {
-            throw new IllegalArgumentException("brightness must be between 0 and 100");
-        }
+        if (brightness < 0 || brightness > 100) { throw new IllegalArgumentException("brightness must be 0-100"); }
         this.brightness = brightness;
     }
 
-    public String getColorHex() {
-        return colorHex;
-    }
-
+    @Override
+    public int getBrightness() { return brightness; }
+    public String getColorHex() { return colorHex; }
     public void setColorHex(String colorHex) {
         if (colorHex == null || !colorHex.matches("^#[0-9A-Fa-f]{6}$")) {
-            throw new IllegalArgumentException("colorHex must be in #RRGGBB format");
+            throw new IllegalArgumentException("colorHex must be #RRGGBB");
         }
         this.colorHex = colorHex;
     }
 
     @Override
-    public String toString() {
-        return super.toString() + ", Brightness: " + brightness + ", ColorHex: " + colorHex;
-    }
+    public String toString() { return super.toString() + ", Brightness: " + brightness + ", ColorHex: " + colorHex; }
 }

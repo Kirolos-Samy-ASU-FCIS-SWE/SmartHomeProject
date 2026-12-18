@@ -1,11 +1,14 @@
 package Devices_Management;
 
-import java.io.Serializable;
-
-public interface Controllable extends Serializable {
+/** Composite component shared by devices, groups, rooms, floors and the house. */
+public interface Controllable {
     String getId();
+
     String getName();
+
     boolean turnOn();
+
     boolean turnOff();
+
     double getPowerWatts();
 }

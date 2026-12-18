@@ -1,10 +1,6 @@
 package Event_Management;
 
-import java.io.Serializable;
-
-/**
- * Observer pattern: objects that want to react to automation events implement this.
- */
-public interface Observer extends Serializable {
-    void onUpdate(AutomationEvent event);
+/** Observer pattern: receives a numeric sensor reading. */
+public interface Observer {
+    void onUpdate(double reading);
 }

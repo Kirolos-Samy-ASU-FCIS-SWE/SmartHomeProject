@@ -1,8 +1,6 @@
 package Automation_Management;
 
-/**
- * Type-safe replacement for the old "EVENT"/"SCHEDULE" string fields.
- */
+/** How an automation rule is triggered. */
 public enum RuleTriggerType {
     EVENT,
     SCHEDULE

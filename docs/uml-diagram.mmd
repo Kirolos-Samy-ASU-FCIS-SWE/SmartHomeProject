@@ -1,549 +1,194 @@
 classDiagram
     direction LR
-
-    %% ===== Core device / composite model =====
+    class IdGenerator {
+        <<Utility>>
+        +newId() String
+    }
+    class User {
+        -id : String (UUID)
+        -homesById : HashMap~String, House~
+        +findHomeById(id) House
+    }
+    class HouseholdDirectory {
+        -rolesByUserId : HashMap~String, Role~
+        -guestRoomsByUserId : HashMap~String, Set~
+        -guestDevicesByUserId : HashMap~String, Set~
+    }
+    class House {
+        <<Facade>>
+        -id : String (UUID)
+        -address : String
+        +devices() DeviceDirectory
+    }
+    class DeviceController {
+        <<interface>>
+        +controlDevice(userId, roomId, deviceId, on) ControlResult
+        +setBrightness(userId, deviceId, level) ControlResult
+        +setTarget(userId, deviceId, target) ControlResult
+    }
     class Controllable {
         <<interface>>
         +getId() String
-        +getName() String
         +turnOn() boolean
-        +turnOff() boolean
         +getPowerWatts() double
     }
-
     class SmartDevice {
-        <<abstract>>
-        -deviceId: String
-        -deviceName: String
-        -onlineStatus: DeviceStatus
-        -status: boolean
-        -hasFault: boolean
-        -powerInWatts: double
-        -vendorName: String
-        +turnOn() boolean
-        +turnOff() boolean
-        +getCurrentPowerUsageWatts() double
-        +calculateEnergyKwh(hours: double) double
+        -id : String (UUID)
+        -vendor : Vendor
+        -on : boolean
+        -online : boolean
+        +applySettings(settings) void
     }
-
-    class LightDevice {
-        -brightness: int
-        -colorHex: String
-        +setBrightness(brightness: int) void
-        +setColorHex(colorHex: String) void
-        +calculateEnergyKwhForBrightness(brightness: int, hours: double) double
-    }
-
-    class ThermostatDevice {
-        -targetTemperature: double
-        -currentTemperature: double
-        +setTargetTemperature(temp: double) void
-        +updateCurrentTemperature(temp: double) void
-        +calculateEnergyKwhForTarget(target: double, hours: double) double
-    }
-
-    class SensorDevice {
-        <<Subject>>
-        -type: SensorType
-        -currentReading: double
-        -observers: List~Observer~
-        +updateReading(value: double) void
-        +addObserver(observer: Observer) boolean
-        +notifyObservers(event: AutomationEvent) void
-    }
-
-    class SmartPlugDevice {
-        -currentConsumptionWatts: double
-    }
-
     class DeviceGroup {
         <<Composite>>
-        -groupID: String
-        -groupName: String
-        -children: List~Controllable~
-        +add(component: Controllable) boolean
-        +addDevice(device: SmartDevice) boolean
-        +addGroup(group: DeviceGroup) boolean
-        +groupTurnOn() List~SmartDevice~
-        +groupTurnOff() List~SmartDevice~
-        +getAllDevicesFlattened() List~SmartDevice~
-        +getPowerWatts() double
+        -id : String (UUID)
+        -children : List~Controllable~
+        +groupTurnOn() List~String~
     }
-
-    class Floor {
-        -floor_id: String
-        -floor_order: int
-        -rooms: List~Room~
-        +addRoom(room: Room) boolean
-        +findRoomById(roomId: String) Room
+    class DeviceDirectory {
+        -roomsById : HashMap~String, Room~
+        -devicesById : HashMap~String, SmartDevice~
+        -groupsById : HashMap~String, DeviceGroup~
     }
-
-    class Room {
-        -room_id: String
-        -room_name: String
-        -devices: List~SmartDevice~
-        +addDevice(device: SmartDevice) boolean
-        +turnOnAllDevices() List~SmartDevice~
-        +findDeviceById(deviceId: String) SmartDevice
-    }
-
     class ControlResult {
-        -status: Status
-        -failedDevices: List~SmartDevice~
-        +isAllowed() boolean
-        +isFullySuccessful() boolean
-        +getFailedDevices() List~SmartDevice~
+        -ok : boolean
+        -failedDeviceIds : List~String~
     }
-
-    SmartDevice ..|> Controllable
-    LightDevice --|> SmartDevice
-    ThermostatDevice --|> SmartDevice
-    SensorDevice --|> SmartDevice
-    SmartPlugDevice --|> SmartDevice
-    DeviceGroup ..|> Controllable
-    DeviceGroup *-- Controllable : children
-    Floor --|> DeviceGroup
-    Room --|> DeviceGroup
-    Floor *-- Room : rooms
-    Room *-- SmartDevice : devices
-
-    %% ===== Household / accounts =====
-    class User {
-        -user_id: String
-        -userName: String
-        -email: String
-        -passwordSalt: byte[]
-        -passwordHash: byte[]
-        -homes: List~House~
-        +checkPassword(password: String) boolean
-        +createHome(address: String) House
-        +addHome(house: House) boolean
-        +findHomeById(houseId: String) House
+    class DeviceSettings {
+        +brightness : Integer
+        +targetTemperature : Double
+        +switchOff : boolean
     }
-
-    class House {
-        <<Facade>>
-        -house_id: String
-        -address: String
-        -owner: User
-        -floors: List~Floor~
-        -membersById: Map~String,User~
-        -memberRoles: Map~String,Role~
-        -groupsById: Map~String,DeviceGroup~
-        -scenesById: Map~String,Scene~
-        -automationEngine: AutomationEngine
-        -alertManager: AlertManager
-        -activePolicy: EnergyPolicy
-        +addMember(member: User, role: Role) boolean
-        +transferOwnership(actorUserId: String, targetUserId: String) boolean
-        +controlDevice(userId: String, roomId: String, deviceId: String, turnOn: boolean) boolean
-        +controlRoom(userId: String, roomId: String, turnOn: boolean) ControlResult
-        +controlGroup(userId: String, groupId: String, turnOn: boolean) ControlResult
-        +grantGuestRoomAccess(guest: User, roomId: String) boolean
-        +grantGuestDeviceAccess(guest: User, deviceId: String) boolean
-        +registerDeviceToRoom(userId: String, roomId: String, device: SmartDevice) boolean
-        +getGroupsById() Map~String,DeviceGroup~
-        +applyScene(sceneId: String) boolean
-        +raiseAlert(alert: Alert) boolean
-        +applyEnergyPolicy(policy: EnergyPolicy) void
-        +compareEnergyPolicies(policies: List~EnergyPolicy~, hours: double) List~EnergyReport~
-    }
-
-    House --|> DeviceGroup
-    House *-- Floor : floors
-    House o-- User : members
-    House o-- DeviceGroup : groups
-    House *-- Scene : scenes
-    House *-- AutomationEngine : automationEngine
-    House *-- AlertManager : alertManager
-    House o-- EnergyPolicy : activePolicy
-    House o-- EnergyReport : reports
-    House ..> ControlResult : returns
-    User *-- House : homes
-    House ..> Alert : raises
-
-    %% ===== Factory Method =====
     class DeviceCreator {
+        <<Factory Method>>
         <<abstract>>
-        +create(name: String, powerInWatts: double) SmartDevice
-        #validate(name: String, powerInWatts: double) void
+        +create(name, watts, vendor) SmartDevice
     }
-
-    class HueLightCreator {
-        <<ConcreteCreator>>
-        +create(name: String, powerInWatts: double) SmartDevice
-    }
-    class NestThermostatCreator {
-        <<ConcreteCreator>>
-        +create(name: String, powerInWatts: double) SmartDevice
-    }
-    class GenericLightCreator {
-        <<ConcreteCreator>>
-        +create(name: String, powerInWatts: double) SmartDevice
-    }
-    class GenericThermostatCreator {
-        <<ConcreteCreator>>
-        +create(name: String, powerInWatts: double) SmartDevice
-    }
-    class GenericPlugCreator {
-        <<ConcreteCreator>>
-        +create(name: String, powerInWatts: double) SmartDevice
-    }
-    class MotionSensorCreator {
-        <<ConcreteCreator>>
-        +create(name: String, powerInWatts: double) SmartDevice
-    }
-
     class DeviceFactory {
-        <<FactoryMethodClient>>
-        -creators: Map~String,DeviceCreator~
-        +registerCreator(type: String, vendor: String, creator: DeviceCreator) boolean
-        +getCreator(type: String, vendor: String) DeviceCreator
-        +createDevice(type: String, vendor: String, name: String, powerInWatts: double) SmartDevice
-    }
-
-    DeviceCreator <|-- HueLightCreator
-    DeviceCreator <|-- NestThermostatCreator
-    DeviceCreator <|-- GenericLightCreator
-    DeviceCreator <|-- GenericThermostatCreator
-    DeviceCreator <|-- GenericPlugCreator
-    DeviceCreator <|-- MotionSensorCreator
-    DeviceFactory o-- DeviceCreator : registry
-    DeviceFactory ..> SmartDevice : creates via creator
-
-    %% ===== Adapter =====
-    class PhilipsHueLightAPI {
-        <<Adaptee>>
-        -powered: boolean
-        -level: int
-        +switchPower(on: boolean) void
-        +adjustDimmer(level: int) void
-    }
-    class NestThermostatAPI {
-        <<Adaptee>>
-        -mode: String
-        -targetCelsius: double
-        +setMode(mode: String) void
-        +setTargetCelsius(celsius: double) void
+        -creators : HashMap~String, DeviceCreator~
+        +create(type, vendor, name, watts) SmartDevice
     }
     class HueLightAdapter {
         <<Adapter>>
-        -hueApi: PhilipsHueLightAPI
         +turnOn() boolean
-        +turnOff() boolean
-        +setBrightness(brightness: int) void
     }
     class NestThermostatAdapter {
         <<Adapter>>
-        -nestApi: NestThermostatAPI
-        +turnOn() boolean
-        +turnOff() boolean
-        +setTargetTemperature(temp: double) void
-    }
-    class Vendor {
-        -vendorID: String
-        -vendorName: String
-        -smartDevices: List~SmartDevice~
-        +createLightDevice(...) LightDevice
-        +addSmartDevice(device: SmartDevice) boolean
-        +describeCatalog() String
-    }
-
-    HueLightAdapter --|> LightDevice
-    NestThermostatAdapter --|> ThermostatDevice
-    HueLightAdapter o-- PhilipsHueLightAPI : wraps
-    NestThermostatAdapter o-- NestThermostatAPI : wraps
-    Vendor *-- SmartDevice : catalog
-
-    %% ===== Observer + Command =====
-    class Observer {
-        <<interface>>
-        +onUpdate(event: AutomationEvent) void
+        +setTargetTemperature(target) void
     }
     class Subject {
+        <<Observer>>
         <<interface>>
-        +addObserver(observer: Observer) boolean
-        +removeObserver(observer: Observer) boolean
-        +notifyObservers(event: AutomationEvent) void
+        +addObserver(observer) boolean
     }
-    class AutomationEvent {
-        -eventType: String
-        -sourceId: String
-        -sourceName: String
-        -value: Double
-        -timestampEpochMillis: long
-        +hasNumericValue() boolean
-        +describe() String
-    }
-
-    SensorDevice ..|> Subject
-    AutomationEvent <.. SensorDevice : publishes
-
-    class Command {
+    class Observer {
         <<interface>>
-        +execute() void
-        +getDescription() String
+        +onUpdate(reading) void
     }
-    class TurnDeviceOnCommand {
-        <<ConcreteCommand>>
-        -house: House
-        -userId: String
-        -roomId: String
-        -deviceId: String
-        +execute() void
-    }
-    class TurnDeviceOffCommand {
-        <<ConcreteCommand>>
-        -house: House
-        -userId: String
-        -roomId: String
-        -deviceId: String
-        +execute() void
-    }
-    class SetLightBrightnessCommand {
-        <<ConcreteCommand>>
-        -brightness: int
-        +execute() void
-    }
-    class SetThermostatTargetCommand {
-        <<ConcreteCommand>>
-        -targetTemperature: double
-        +execute() void
-    }
-    class ApplyEnergyPolicyCommand {
-        <<ConcreteCommand>>
-        -policy: EnergyPolicy
-        +execute() void
-    }
-    class RaiseAlertCommand {
-        <<ConcreteCommand>>
-        -alert: Alert
-        +execute() void
-    }
-
-    TurnDeviceOnCommand ..|> Command
-    TurnDeviceOffCommand ..|> Command
-    SetLightBrightnessCommand ..|> Command
-    SetThermostatTargetCommand ..|> Command
-    ApplyEnergyPolicyCommand ..|> Command
-    RaiseAlertCommand ..|> Command
-    TurnDeviceOnCommand ..> House : checks permission
-    SetLightBrightnessCommand ..> House : checks permission
-    RaiseAlertCommand ..> House : raises alert
-
-    class RuleTriggerType {
-        <<enumeration>>
-        EVENT
-        SCHEDULE
-    }
-    class ConditionOperator {
-        <<enumeration>>
-        GREATER_THAN
-        LESS_THAN
-        EQUALS
-    }
-    class Schedule {
-        -kind: Kind
-        -cronExpression: String
-        -timezone: String
-        +isDue(currentTime: long) boolean
-        +getDueKey(currentTime: long) String
-        +getDescription() String
-    }
-    class AutomationRule {
-        <<CommandInvoker>>
-        -ruleId: String
-        -name: String
-        -enabled: boolean
-        -triggerType: RuleTriggerType
-        -conditionOperator: ConditionOperator
-        -threshold: double
-        -schedule: Schedule
-        -actionCommand: Command
-        +evaluate(event: AutomationEvent) boolean
-        +trigger(reason: String) boolean
-    }
-    class Scene {
-        <<CommandInvoker>>
-        -sceneId: String
-        -name: String
-        -commandsByKey: Map~String,Command~
-        +addCommand(key: String, command: Command) boolean
-        +apply() int
-        +getCommandCount() int
+    class SensorDevice {
+        <<Observer>>
+        -id : String (UUID)
+        -currentReading : Double
+        +updateReading(reading) void
     }
     class AutomationEngine {
-        <<Observer>>
-        -rules: List~AutomationRule~
-        -historyLog: List~String~
-        +onUpdate(event: AutomationEvent) void
-        +registerRule(rule: AutomationRule) boolean
-        +processSchedules(currentTime: long) void
-        +getExecutionHistory() List~String~
+        -scenesById : HashMap~String, Scene~
+        -rules : List~AutomationRule~
+        +onUpdate(reading) void
     }
-
-    AutomationEngine ..|> Observer
-    AutomationEngine o-- Observer : subscribed subjects
-    AutomationEngine *-- AutomationRule : rules
-    AutomationRule o-- Schedule : schedule trigger
-    AutomationRule o-- Command : action
-    AutomationRule ..> ConditionOperator : evaluates
-    Scene o-- Command : stored actions
-
-    %% ===== Chain of Responsibility =====
-    class AlertSeverity {
-        <<enumeration>>
-        INFO
-        WARNING
-        CRITICAL
+    class AutomationRule {
+        -id : String (UUID)
+        -threshold : double
+        -action : Command
+        +matches(reading) boolean
     }
-    class Alert {
-        -alertId: String
-        -severity: AlertSeverity
-        -sourceId: String
-        -sourceName: String
-        -eventType: String
-        -value: Double
-        -message: String
-        +describe() String
+    class Schedule {
+        -hour : int
+        +isDue(now) boolean
+    }
+    class Command {
+        <<Command>>
+        <<interface>>
+        +execute() void
+    }
+    class Scene {
+        -id : String (UUID)
+        -commands : List~Command~
+    }
+    class EnergyPolicy {
+        <<Strategy>>
+        <<interface>>
+        +settings() DeviceSettings
+    }
+    class EnergyService {
+        -activePolicy : EnergyPolicy
+        +apply(policy) void
     }
     class AlertHandler {
+        <<Chain of Responsibility>>
         <<abstract>>
-        -next: AlertHandler
-        +setNext(next: AlertHandler) AlertHandler
-        +handle(alert: Alert) void
-        #canHandle(alert: Alert) boolean
-        #process(alert: Alert) void
-    }
-    class InfoAlertHandler {
-        <<ConcreteHandler>>
-        +canHandle(alert: Alert) boolean
-        +process(alert: Alert) void
-    }
-    class WarningAlertHandler {
-        <<ConcreteHandler>>
-        +canHandle(alert: Alert) boolean
-        +process(alert: Alert) void
-    }
-    class CriticalAlertHandler {
-        <<ConcreteHandler>>
-        +canHandle(alert: Alert) boolean
-        +process(alert: Alert) void
-    }
-    class AlertRecord {
-        -alert: Alert
-        -handlerName: String
-        -action: String
-        +describe() String
-    }
-    class AlertHistory {
-        -records: List~AlertRecord~
-        +size() int
-        +getRecords() List~AlertRecord~
-        +clear() void
+        -next : AlertHandler
     }
     class AlertManager {
-        <<ChainClient>>
-        -history: AlertHistory
-        -chain: AlertHandler
-        +raiseAlert(alert: Alert) boolean
-        +getHistory() AlertHistory
+        -chain : AlertHandler
+        +raiseAlert(severity, message) String
     }
-
-    AlertHandler <|-- InfoAlertHandler
-    AlertHandler <|-- WarningAlertHandler
-    AlertHandler <|-- CriticalAlertHandler
-    AlertHandler o-- AlertHandler : next
-    AlertHandler o-- AlertHistory : records to
-    AlertManager *-- AlertHandler : chain
-    AlertManager *-- AlertHistory : history
-    AlertHistory *-- AlertRecord : records
-    AlertRecord o-- Alert : alert
-    Alert ..> AlertSeverity : classified by
-
-    %% ===== Strategy / energy =====
-    class EnergyPolicy {
-        <<interface>>
-        +getName() String
-        +apply(device: SmartDevice) void
-        +estimateKwh(device: SmartDevice, hours: double) double
-    }
-    class BaselinePolicy {
-        <<ConcreteStrategy>>
-        +getName() String
-        +apply(device: SmartDevice) void
-        +estimateKwh(device: SmartDevice, hours: double) double
-    }
-    class ComfortPolicy {
-        <<ConcreteStrategy>>
-        +getName() String
-        +apply(device: SmartDevice) void
-        +estimateKwh(device: SmartDevice, hours: double) double
-    }
-    class EcoPolicy {
-        <<ConcreteStrategy>>
-        +getName() String
-        +apply(device: SmartDevice) void
-        +estimateKwh(device: SmartDevice, hours: double) double
-    }
-    class AwayPolicy {
-        <<ConcreteStrategy>>
-        +getName() String
-        +apply(device: SmartDevice) void
-        +estimateKwh(device: SmartDevice, hours: double) double
-    }
-    class EnergyReport {
-        -policyName: String
-        -totalKwh: double
-        -baselineKwh: double
-        -savingsKwh: double
-        -savingsPercent: double
-    }
-
-    EnergyPolicy <|.. BaselinePolicy
+    IdGenerator ..> User
+    IdGenerator ..> SmartDevice
+    IdGenerator ..> DeviceGroup
+    IdGenerator ..> Scene
+    User o-- House : homesById
+    House --|> DeviceGroup
+    House ..|> DeviceController
+    House o-- HouseholdDirectory
+    House o-- DeviceDirectory
+    House o-- AutomationEngine
+    House o-- EnergyService
+    House o-- AlertManager
+    Controllable <|.. SmartDevice
+    Controllable <|.. DeviceGroup
+    Room --|> DeviceGroup
+    Floor --|> DeviceGroup
+    Floor o-- Room
+    Room o-- SmartDevice
+    SmartDevice <|-- LightDevice
+    SmartDevice <|-- ThermostatDevice
+    SmartDevice <|-- SmartPlugDevice
+    SmartDevice <|-- SensorDevice
+    SmartDevice ..> DeviceSettings
+    DeviceDirectory o-- Room
+    DeviceDirectory o-- DeviceGroup
+    DeviceDirectory ..> ControlResult
+    DeviceCreator <|-- LightCreator
+    DeviceCreator <|-- ThermostatCreator
+    DeviceCreator <|-- PlugCreator
+    DeviceCreator <|-- SensorCreator
+    DeviceFactory o-- DeviceCreator
+    LightDevice <|-- HueLightAdapter
+    ThermostatDevice <|-- NestThermostatAdapter
+    HueLightAdapter --> PhilipsHueLightAPI
+    NestThermostatAdapter --> NestThermostatAPI
+    Subject <|.. SensorDevice
+    Observer <|.. AutomationEngine
+    Subject o-- Observer
+    AutomationEngine o-- AutomationRule
+    AutomationEngine o-- Scene
+    AutomationRule o-- Command
+    Scene o-- Command
+    Command <|.. TurnDeviceOnCommand
+    Command <|.. TurnDeviceOffCommand
+    Command <|.. SetLightBrightnessCommand
+    Command <|.. SetThermostatTargetCommand
+    Command ..> DeviceController
+    AutomationRule --> Schedule
+    EnergyService o-- EnergyPolicy
     EnergyPolicy <|.. ComfortPolicy
     EnergyPolicy <|.. EcoPolicy
     EnergyPolicy <|.. AwayPolicy
-    ApplyEnergyPolicyCommand ..> EnergyPolicy : applies
-    EnergyReport ..> EnergyPolicy : named by
-
-    %% ===== Persistence and GUI =====
-    class PersistenceManager {
-        +saveUsers(users: List~User~, filePath: Path) boolean
-        +loadUsers(filePath: Path) List~User~
-    }
-    class DemoData {
-        +build() Result
-    }
-    class DemoDataResult {
-        +getOwner() User
-        +getSensor() SensorDevice
-        +getGoodNightScene() Scene
-        +getAwayScene() Scene
-        +getDemoDueMillis() long
-    }
-    class SmartHomeApp {
-        -currentUser: User
-        -house: House
-        -activeUserCombo: JComboBox~User~
-        -sceneCombo: JComboBox~Scene~
-        -groupCombo: JComboBox~DeviceGroup~
-        -deviceTable: JTable
-        -cards: CardLayout
-        +main(args: String[]) void
-        +switchActiveUser() void
-        +registerDevice() void
-        +applyGroupAction(turnOn: boolean) void
-        +refreshAll() void
-    }
-
-    PersistenceManager ..> User : serializes
-    DemoData ..> House : builds demo
-    DemoData ..> DemoDataResult : returns
-    DemoData ..> AutomationEngine : registers rules
-    DemoDataResult o-- Scene : Good Night + Away
-    DemoDataResult o-- SensorDevice : live readings
-    SmartHomeApp ..> House : calls domain APIs
-    SmartHomeApp ..> DemoDataResult : reads active demo
-    SmartHomeApp ..> PersistenceManager : save/load
-    SmartHomeApp ..> DemoData : initial state
+    EnergyPolicy ..> DeviceSettings
+    AlertManager o-- AlertHandler
+    AlertHandler <|-- InfoAlertHandler
+    AlertHandler <|-- WarningAlertHandler
+    AlertHandler <|-- CriticalAlertHandler
+    DemoData ..> House
+    SmartHomeApp ..> House

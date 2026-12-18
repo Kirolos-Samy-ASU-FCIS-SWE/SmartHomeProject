@@ -1,78 +1,42 @@
 package Devices_Management;
 
 import Devices_Management.Creators.DeviceCreator;
-import Devices_Management.Creators.GenericLightCreator;
-import Devices_Management.Creators.GenericPlugCreator;
-import Devices_Management.Creators.GenericThermostatCreator;
-import Devices_Management.Creators.HueLightCreator;
-import Devices_Management.Creators.MotionSensorCreator;
-import Devices_Management.Creators.NestThermostatCreator;
-
+import Devices_Management.Creators.LightCreator;
+import Devices_Management.Creators.PlugCreator;
+import Devices_Management.Creators.SensorCreator;
+import Devices_Management.Creators.ThermostatCreator;
 import java.util.HashMap;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
-/**
- * Factory Method client: keeps a registry of concrete creators and delegates
- * the actual object construction to them. New device families can be added
- * with registerCreator(...) instead of editing this class again.
- */
+/** Factory Method client: a registry keyed by type; vendor is passed separately. */
 public class DeviceFactory {
-    private final Map<String, DeviceCreator> creators = new HashMap<>();
+    private final HashMap<String, DeviceCreator> creators = new HashMap<>();
 
     public DeviceFactory() {
-        registerCreator("LIGHT", "HUE", new HueLightCreator());
-        registerCreator("THERMOSTAT", "NEST", new NestThermostatCreator());
-        registerCreator("LIGHT", "GENERIC", new GenericLightCreator());
-        registerCreator("THERMOSTAT", "GENERIC", new GenericThermostatCreator());
-        registerCreator("PLUG", "GENERIC", new GenericPlugCreator());
-        registerCreator("SENSOR", "GENERIC", new MotionSensorCreator());
+        registerCreator("LIGHT", new LightCreator());
+        registerCreator("THERMOSTAT", new ThermostatCreator());
+        registerCreator("PLUG", new PlugCreator());
+        registerCreator("SENSOR", new SensorCreator());
     }
 
-    public final boolean registerCreator(String type, String vendor, DeviceCreator creator) {
-        if (type == null || type.isBlank() || vendor == null || vendor.isBlank() || creator == null) {
-            throw new IllegalArgumentException("type, vendor and creator are required");
+    public final boolean registerCreator(String type, DeviceCreator creator) {
+        if (type == null || type.equals("") || creator == null) {
+            throw new IllegalArgumentException("type and creator are required");
         }
-        creators.put(key(type, vendor), creator);
+        creators.put(normalize(type), creator);
         return true;
     }
 
-    public DeviceCreator getCreator(String type, String vendor) {
-        if (type == null || type.isBlank() || vendor == null || vendor.isBlank()) {
-            return null;
-        }
-        return creators.get(key(type, vendor));
+    public DeviceCreator getCreator(String type) { return type == null ? null : creators.get(normalize(type)); }
+    public SmartDevice create(String type, Vendor vendor, String name, double watts) {
+        DeviceCreator creator = getCreator(type);
+        if (creator == null) { throw new IllegalArgumentException("Unsupported device type: " + type); }
+        return creator.create(name, watts, vendor);
     }
+    public SmartDevice create(String type, String name, double watts) { return create(type, Vendor.GENERIC, name, watts); }
+    public Set<String> getSupportedTypes() { return new TreeSet<>(creators.keySet()); }
 
-    public SmartDevice createDevice(String type, String vendor, String name, double powerInWatts) {
-        if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("name is required");
-        }
-        if (!Double.isFinite(powerInWatts) || powerInWatts <= 0) {
-            throw new IllegalArgumentException("powerInWatts must be > 0");
-        }
-
-        DeviceCreator creator = getCreator(type, vendor);
-        if (creator == null) {
-            throw new IllegalArgumentException(
-                    "Unsupported device combination: " + type + " / " + vendor
-            );
-        }
-        return creator.create(name, powerInWatts);
-    }
-
-    public Set<String> getSupportedCombinations() {
-        Set<String> combinations = new TreeSet<>();
-        for (String key : creators.keySet()) {
-            String[] parts = key.split("\\|");
-            combinations.add(parts[0] + "/" + parts[1]);
-        }
-        return combinations;
-    }
-
-    private static String key(String type, String vendor) {
-        return type.trim().toUpperCase(Locale.ROOT) + "|" + vendor.trim().toUpperCase(Locale.ROOT);
-    }
+    private static String normalize(String type) { return type.trim().toUpperCase(Locale.ROOT); }
 }

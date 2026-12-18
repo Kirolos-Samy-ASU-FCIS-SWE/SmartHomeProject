@@ -1,38 +1,21 @@
 package Alert_Management;
 
-import java.io.Serializable;
-
-/**
- * Chain of Responsibility participant. A handler either processes the alert
- * or forwards it to the next handler.
- */
-public abstract class AlertHandler implements Serializable {
-    private static final long serialVersionUID = 1L;
-
+/** Chain participant: handle a severity or forward it to the next handler. */
+public abstract class AlertHandler {
     private AlertHandler next;
 
-    public AlertHandler setNext(AlertHandler next) {
-        if (next == null) {
-            throw new IllegalArgumentException("next handler is required");
-        }
+    public void setNext(AlertHandler next) {
         this.next = next;
-        return next;
     }
 
-    public final void handle(Alert alert) {
-        if (alert == null) {
-            throw new IllegalArgumentException("alert is required");
+    public final String handle(AlertSeverity severity, String message) {
+        if (canHandle(severity)) {
+            return process(message);
         }
-        if (canHandle(alert)) {
-            process(alert);
-            return;
-        }
-        if (next != null) {
-            next.handle(alert);
-        }
+        return next == null ? "" : next.handle(severity, message);
     }
 
-    protected abstract boolean canHandle(Alert alert);
+    protected abstract boolean canHandle(AlertSeverity severity);
 
-    protected abstract void process(Alert alert);
+    protected abstract String process(String message);
 }

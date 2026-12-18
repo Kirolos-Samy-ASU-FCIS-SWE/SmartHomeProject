@@ -1,17 +1,13 @@
 package Devices_Management;
 
+/** Switchable load; ON/OFF state is the inherited SmartDevice state. */
 public class SmartPlugDevice extends SmartDevice {
-    private static final long serialVersionUID = 1L;
-
-    // No separate plugOn field: use inherited ON/OFF state to avoid conflicting state.
-
-    public SmartPlugDevice(String deviceName, boolean isOnline, double powerInWatts) {
-        super(deviceName, isOnline, powerInWatts);
+    public SmartPlugDevice(String name, boolean online, double watts, Vendor vendor) {
+        super(name, online, watts, vendor);
     }
 
-    // Constructor used by the GitHub side of the project.
-    public SmartPlugDevice(String deviceName, double powerInWatts) {
-        this(deviceName, true, powerInWatts);
+    public SmartPlugDevice(String name, double watts, Vendor vendor) {
+        this(name, true, watts, vendor);
     }
 
     public boolean isPlugOn() {
@@ -28,6 +24,6 @@ public class SmartPlugDevice extends SmartDevice {
 
     @Override
     public String toString() {
-        return super.toString() + ", PlugOn: " + isPlugOn() + ", CurrentUsage(W): " + getCurrentPowerUsageWatts();
+        return super.toString() + ", PlugOn: " + isPlugOn();
     }
 }

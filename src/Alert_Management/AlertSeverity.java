@@ -1,6 +1,6 @@
 package Alert_Management;
 
-/** Severity levels used by the Chain of Responsibility escalation routing. */
+/** Ordered severity levels used by the Chain of Responsibility. */
 public enum AlertSeverity {
     INFO(1),
     WARNING(2),

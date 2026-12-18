@@ -1,24 +1,15 @@
 package Core_Contracts;
 
-import Alert_Management.Alert;
-import Energy_Management.EnergyPolicy;
-
-import java.io.Serializable;
+import Devices_Management.ControlResult;
 
 /**
- * The small contract commands actually need from the house.
- * Commands depend on this abstraction instead of the concrete House, so the
- * automation layer can be tested or reused with any controller that enforces
- * the same permission rules.
+ * Narrow contract used by commands: the caller supplies the user id so every
+ * implementation can enforce household roles. No energy or alert methods here.
  */
-public interface DeviceController extends Serializable {
-    boolean controlDevice(String userId, String roomId, String deviceId, boolean turnOn);
+public interface DeviceController {
+    ControlResult controlDevice(String userId, String roomId, String deviceId, boolean turnOn);
 
-    boolean setLightBrightness(String userId, String roomId, String deviceId, int brightness);
+    ControlResult setBrightness(String userId, String deviceId, int brightness);
 
-    boolean setThermostatTarget(String userId, String roomId, String deviceId, double targetTemperature);
-
-    void applyEnergyPolicy(EnergyPolicy policy);
-
-    boolean raiseAlert(Alert alert);
+    ControlResult setTarget(String userId, String deviceId, double target);
 }

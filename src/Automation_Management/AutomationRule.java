@@ -1,148 +1,80 @@
 package Automation_Management;
 
-import Event_Management.AutomationEvent;
+import Core_Contracts.IdGenerator;
+import java.time.LocalTime;
 
-import java.io.Serializable;
+/** A rule owns its condition (matches) and its stored Command (trigger). */
+public final class AutomationRule {
+    public enum Operator {
+        GREATER_THAN,
+        LESS_THAN;
 
-/** Automation rule: event threshold OR schedule trigger, with a real Command as the action. */
-public class AutomationRule implements Serializable {
-    private static final long serialVersionUID = 1L;
+        boolean evaluate(double reading, double threshold) {
+            return this == GREATER_THAN ? reading > threshold : reading < threshold;
+        }
+    }
 
-    private final String ruleId;
+    private final String ruleId = IdGenerator.newId();
     private final String name;
-    private boolean enabled;
     private final RuleTriggerType triggerType;
-    private final ConditionOperator conditionOperator;
+    private final Operator operator;
     private final double threshold;
     private final Schedule schedule;
-    private final Command actionCommand;
+    private final Command action;
+    private boolean enabled = true;
 
-    private int triggerCount;
-    private String lastTrigger;
-
-    public AutomationRule(String ruleId,
-                          String name,
-                          RuleTriggerType triggerType,
-                          ConditionOperator conditionOperator,
-                          double threshold,
-                          Schedule schedule,
-                          Command actionCommand) {
-        if (ruleId == null || ruleId.isBlank()) {
-            throw new IllegalArgumentException("ruleId is required");
+    public AutomationRule(String name, RuleTriggerType triggerType, Operator operator,
+                          double threshold, Schedule schedule, Command action) {
+        if (name == null || name.equals("") || triggerType == null || action == null) {
+            throw new IllegalArgumentException("name, triggerType and action are required");
         }
-        if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("name is required");
-        }
-        if (triggerType == null) {
-            throw new IllegalArgumentException("triggerType is required");
-        }
-        if (!Double.isFinite(threshold)) {
-            throw new IllegalArgumentException("threshold must be finite");
-        }
-        if (actionCommand == null) {
-            throw new IllegalArgumentException("actionCommand is required");
-        }
-        if (triggerType == RuleTriggerType.EVENT && conditionOperator == null) {
-            throw new IllegalArgumentException("event rules require a conditionOperator");
+        if (triggerType == RuleTriggerType.EVENT && operator == null) {
+            throw new IllegalArgumentException("event rules require an operator");
         }
         if (triggerType == RuleTriggerType.SCHEDULE && schedule == null) {
             throw new IllegalArgumentException("schedule rules require a schedule");
         }
-
-        this.ruleId = ruleId;
         this.name = name;
-        this.enabled = true;
         this.triggerType = triggerType;
-        this.conditionOperator = conditionOperator;
+        this.operator = operator;
         this.threshold = threshold;
         this.schedule = schedule;
-        this.actionCommand = actionCommand;
+        this.action = action;
     }
 
-    public static AutomationRule forEvent(String ruleId,
-                                          String name,
-                                          ConditionOperator operator,
-                                          double threshold,
-                                          Command actionCommand) {
-        return new AutomationRule(ruleId, name, RuleTriggerType.EVENT, operator, threshold, null, actionCommand);
+    public static AutomationRule forEvent(String name, Operator operator, double threshold, Command action) {
+        return new AutomationRule(name, RuleTriggerType.EVENT, operator, threshold, null, action);
     }
 
-    public static AutomationRule forSchedule(String ruleId,
-                                             String name,
-                                             Schedule schedule,
-                                             Command actionCommand) {
-        return new AutomationRule(ruleId, name, RuleTriggerType.SCHEDULE, ConditionOperator.EQUALS,
-                0.0, schedule, actionCommand);
+    public static AutomationRule forSchedule(String name, Schedule schedule, Command action) {
+        return new AutomationRule(name, RuleTriggerType.SCHEDULE, null, 0.0, schedule, action);
     }
 
-    public boolean evaluate(AutomationEvent event) {
-        if (!enabled || triggerType != RuleTriggerType.EVENT || event == null || !event.hasNumericValue()) {
-            return false;
-        }
-        return conditionOperator.evaluate(event.getValue(), threshold);
+    /** SRP: the rule, not the engine, decides whether a reading matches. */
+    public boolean matches(double reading) {
+        return enabled && triggerType == RuleTriggerType.EVENT && operator.evaluate(reading, threshold);
     }
 
-    /** Executes the stored command. Returns false when the rule is disabled. */
-    public boolean trigger(String reason) {
-        if (!enabled) {
-            return false;
-        }
-        actionCommand.execute();
-        triggerCount++;
-        lastTrigger = reason;
-        return true;
+    public boolean isDue(LocalTime now) {
+        return enabled && triggerType == RuleTriggerType.SCHEDULE && schedule.isDue(now);
     }
 
-    public void enable() {
-        enabled = true;
-    }
+    public void trigger() { if (enabled) { action.execute(); } }
+    public void enable() { enabled = true; }
+    public void disable() { enabled = false; }
+    public String getId() { return ruleId; }
+    public String getName() { return name; }
+    public boolean isEnabled() { return enabled; }
+    public String getActionDescription() { return action.getDescription(); }
 
-    public void disable() {
-        enabled = false;
-    }
-
-    public String getRuleId() {
-        return ruleId;
-    }
-
-    public String getName() {
-        return name;
-    }
-
-    public boolean isEnabled() {
-        return enabled;
-    }
-
-    public RuleTriggerType getTriggerType() {
-        return triggerType;
-    }
-
-    public ConditionOperator getConditionOperator() {
-        return conditionOperator;
-    }
-
-    public double getThreshold() {
-        return threshold;
-    }
-
-    public Schedule getSchedule() {
-        return schedule;
-    }
-
-    public String getActionDescription() {
-        return actionCommand.getDescription();
-    }
-
-    public int getTriggerCount() {
-        return triggerCount;
-    }
-
-    public String getLastTrigger() {
-        return lastTrigger;
+    public String describeCondition() {
+        if (triggerType == RuleTriggerType.SCHEDULE) { return schedule.getDescription(); }
+        return (operator == Operator.GREATER_THAN ? "> " : "< ") + threshold;
     }
 
     @Override
     public String toString() {
-        return "Rule ID: " + ruleId + ", Name: " + name + ", Type: " + triggerType + ", Enabled: " + enabled;
+        return "Rule ID: " + ruleId + ", Name: " + name
+                + ", Type: " + triggerType + ", Enabled: " + enabled;
     }
 }

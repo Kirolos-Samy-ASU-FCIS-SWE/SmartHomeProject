@@ -1,20 +1,18 @@
 package Devices_Management.Creators;
 
 import Devices_Management.SmartDevice;
+import Devices_Management.Vendor;
 
-/**
- * Factory Method participant: declares the creation operation.
- * Concrete creators decide which concrete SmartDevice to build.
- */
+/** Factory Method participant: one creator per device family. */
 public abstract class DeviceCreator {
-    public abstract SmartDevice create(String name, double powerInWatts);
+    public abstract SmartDevice create(String name, double watts, Vendor vendor);
 
-    protected void validate(String name, double powerInWatts) {
-        if (name == null || name.isBlank()) {
+    protected void validate(String name, double watts) {
+        if (name == null || name.equals("")) {
             throw new IllegalArgumentException("name is required");
         }
-        if (!Double.isFinite(powerInWatts) || powerInWatts <= 0) {
-            throw new IllegalArgumentException("powerInWatts must be > 0");
+        if (watts <= 0) {
+            throw new IllegalArgumentException("watts must be > 0");
         }
     }
 }

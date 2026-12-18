@@ -1,99 +1,59 @@
 package Automation_Management;
 
-import Event_Management.AutomationEvent;
 import Event_Management.Observer;
-
-import java.io.Serializable;
+import java.time.LocalTime;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 
-/**
- * Observer + Command integration point.
- * Event rules react to SensorDevice updates; schedule rules react to time checks.
- * The engine also prevents the same schedule slot from firing twice.
- */
-public class AutomationEngine implements Observer, Serializable {
-    private static final long serialVersionUID = 1L;
-
+/** Observer + Command invoker: evaluates rules, applies scenes and logs history. */
+public final class AutomationEngine implements Observer {
+    private final HashMap<String, Scene> scenesById = new HashMap<>();
     private final ArrayList<AutomationRule> rules = new ArrayList<>();
-    private final ArrayList<String> historyLog = new ArrayList<>();
-    private final HashMap<String, Set<String>> firedScheduleKeys = new HashMap<>();
+    private final ArrayList<String> history = new ArrayList<>();
+    private final HashSet<String> firedSlots = new HashSet<>();
+
+    public boolean addScene(Scene scene) {
+        if (scene == null || scenesById.containsKey(scene.getId())) { return false; }
+        scenesById.put(scene.getId(), scene);
+        return true;
+    }
+
+    public Scene findSceneById(String sceneId) { return sceneId == null ? null : scenesById.get(sceneId); }
+    public HashMap<String, Scene> getScenesById() { return scenesById; }
+
+    public boolean applyScene(String sceneId) {
+        Scene scene = findSceneById(sceneId);
+        if (scene == null) { return false; }
+        scene.apply();
+        history.add("Scene applied: " + scene.getName());
+        return true;
+    }
+
+    public boolean registerRule(AutomationRule rule) { return rule != null && !rules.contains(rule) && rules.add(rule); }
 
     @Override
-    public void onUpdate(AutomationEvent event) {
-        if (event == null) {
-            return;
-        }
-        for (AutomationRule rule : new ArrayList<>(rules)) {
-            if (rule.isEnabled() && rule.evaluate(event)) {
-                triggerRule(rule, event.describe());
+    public void onUpdate(double reading) {
+        for (AutomationRule rule : rules) {
+            if (rule.matches(reading)) {
+                rule.trigger();
+                history.add(rule.getName() + " triggered by reading " + reading);
             }
         }
     }
 
-    public boolean registerRule(AutomationRule rule) {
-        if (rule == null) {
-            return false;
-        }
-        for (AutomationRule existing : rules) {
-            if (existing.getRuleId().equals(rule.getRuleId())) {
-                return false;
-            }
-        }
-        return rules.add(rule);
-    }
-
-    public boolean unregisterRule(String ruleId) {
-        if (ruleId == null) {
-            return false;
-        }
-        return rules.removeIf(rule -> rule.getRuleId().equals(ruleId));
-    }
-
-    public void processSchedules(long currentTime) {
-        if (currentTime < 0) {
-            throw new IllegalArgumentException("currentTime cannot be negative");
-        }
-
-        for (AutomationRule rule : new ArrayList<>(rules)) {
-            if (rule.isEnabled()
-                    && rule.getTriggerType() == RuleTriggerType.SCHEDULE
-                    && rule.getSchedule() != null
-                    && rule.getSchedule().isDue(currentTime)) {
-                String key = rule.getRuleId() + "|" + rule.getSchedule().getDueKey(currentTime);
-                if (firedScheduleKeys.computeIfAbsent(rule.getRuleId(), k -> new HashSet<>()).add(key)) {
-                    triggerRule(rule, "schedule " + rule.getSchedule().getDescription());
-                }
+    public void processSchedules(LocalTime now) {
+        String slot = String.format("%02d:%02d", now.getHour(), now.getMinute());
+        for (AutomationRule rule : rules) {
+            if (rule.isDue(now) && firedSlots.add(rule.getId() + "|" + slot)) {
+                rule.trigger();
+                history.add(rule.getName() + " triggered by schedule " + slot);
             }
         }
     }
 
-    private void triggerRule(AutomationRule rule, String reason) {
-        try {
-            if (rule.trigger(reason)) {
-                historyLog.add(rule.getName() + " triggered by " + reason);
-            }
-        } catch (RuntimeException ex) {
-            // A failed command must not stop the rest of the automation loop.
-            historyLog.add("FAILED: " + rule.getName() + " by " + reason + " (" + ex.getMessage() + ")");
-        }
-    }
-
-    public List<String> getExecutionHistory() {
-        return Collections.unmodifiableList(historyLog);
-    }
-
-    public List<AutomationRule> getRules() {
-        return Collections.unmodifiableList(rules);
-    }
-
-    public void clearHistory() {
-        historyLog.clear();
-        firedScheduleKeys.clear();
-    }
+    public List<String> getHistory() { return history; }
+    public List<AutomationRule> getRules() { return rules; }
+    public void clearHistory() { history.clear(); firedSlots.clear(); }
 }

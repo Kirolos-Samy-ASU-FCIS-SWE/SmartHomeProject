@@ -1,27 +1,21 @@
 package Devices_Management.Vendors;
 
 import Devices_Management.ThermostatDevice;
+import Devices_Management.Vendor;
 
-/**
- * Adapter: exposes a Nest thermostat as the project's ThermostatDevice.
- * Keeps the vendor API in sync so policies/energy use the normal SmartHome model.
- */
+/** Adapter: makes the Nest API behave like a normal ThermostatDevice. */
 public class NestThermostatAdapter extends ThermostatDevice {
-    private static final long serialVersionUID = 1L;
-
     private final NestThermostatAPI nestApi;
 
-    // The overridden setter null-checks nestApi until it is assigned below, so the
-    // super-constructor call cannot observe uninitialized adapter state.
     @SuppressWarnings("this-escape")
-    public NestThermostatAdapter(String name, double powerInWatts, NestThermostatAPI nestApi) {
-        super(name, true, powerInWatts, 24.0);
+    public NestThermostatAdapter(String name, double watts, NestThermostatAPI nestApi) {
+        super(name, true, watts, 24.0, Vendor.NEST);
         if (nestApi == null) {
             throw new IllegalArgumentException("nestApi is required");
         }
         this.nestApi = nestApi;
         this.nestApi.setTargetCelsius(getTargetTemperature());
-        this.nestApi.setMode("OFF"); // keep vendor state aligned with SmartDevice (starts OFF)
+        this.nestApi.setMode("OFF");
     }
 
     @Override

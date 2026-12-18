@@ -3,11 +3,9 @@ package Energy_Management;
 import Devices_Management.DeviceSettings;
 import Devices_Management.SmartDevice;
 
-/** Away strategy: switchable loads off, thermostat set back, sensors still on. */
-public class AwayPolicy implements EnergyPolicy {
-    private static final long serialVersionUID = 1L;
-
-    private static final DeviceSettings SETTINGS = DeviceSettings.awaySettings();
+/** Away strategy: switchable loads off, thermostat set back, sensors stay on. */
+public final class AwayPolicy implements EnergyPolicy {
+    private static final DeviceSettings SETTINGS = new DeviceSettings(null, 30.0, true);
 
     @Override
     public String getName() {
@@ -15,20 +13,12 @@ public class AwayPolicy implements EnergyPolicy {
     }
 
     @Override
-    public void apply(SmartDevice device) {
-        if (device != null) {
-            device.applySettings(SETTINGS);
-        }
+    public DeviceSettings settings() {
+        return SETTINGS;
     }
 
     @Override
     public double estimateKwh(SmartDevice device, double hours) {
-        if (!Double.isFinite(hours) || hours < 0) {
-            throw new IllegalArgumentException("hours cannot be negative");
-        }
-        if (device == null) {
-            return 0.0;
-        }
-        return device.estimateKwh(SETTINGS, hours);
+        return device == null ? 0.0 : device.estimateKwh(SETTINGS, hours);
     }
 }

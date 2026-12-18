@@ -3,11 +3,9 @@ package Energy_Management;
 import Devices_Management.DeviceSettings;
 import Devices_Management.SmartDevice;
 
-/** Eco strategy: dimmed light and a higher thermostat target. */
-public class EcoPolicy implements EnergyPolicy {
-    private static final long serialVersionUID = 1L;
-
-    private static final DeviceSettings SETTINGS = DeviceSettings.ecoSettings();
+/** Eco strategy: dimmed light and a slightly higher thermostat target. */
+public final class EcoPolicy implements EnergyPolicy {
+    private static final DeviceSettings SETTINGS = new DeviceSettings(60, 28.0, false);
 
     @Override
     public String getName() {
@@ -15,20 +13,12 @@ public class EcoPolicy implements EnergyPolicy {
     }
 
     @Override
-    public void apply(SmartDevice device) {
-        if (device != null) {
-            device.applySettings(SETTINGS);
-        }
+    public DeviceSettings settings() {
+        return SETTINGS;
     }
 
     @Override
     public double estimateKwh(SmartDevice device, double hours) {
-        if (!Double.isFinite(hours) || hours < 0) {
-            throw new IllegalArgumentException("hours cannot be negative");
-        }
-        if (device == null) {
-            return 0.0;
-        }
-        return device.estimateKwh(SETTINGS, hours);
+        return device == null ? 0.0 : device.estimateKwh(SETTINGS, hours);
     }
 }

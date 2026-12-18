@@ -1,11 +1,7 @@
 package Automation_Management;
 
-import java.io.Serializable;
-
-/**
- * Command pattern: encapsulates a request as an object so rules and scenes can execute it later.
- */
-public interface Command extends Serializable {
+/** Command pattern: a stored request that scenes and rules can execute later. */
+public interface Command {
     void execute();
 
     String getDescription();
