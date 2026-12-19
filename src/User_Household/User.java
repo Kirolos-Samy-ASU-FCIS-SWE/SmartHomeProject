@@ -32,7 +32,11 @@ public class User {
         return home;
     }
     public boolean addHome(House house) {
-        return house != null && !homesById.containsKey(house.getHouseId()) && homesById.put(house.getHouseId(), house) != null;
+        if (house == null || homesById.containsKey(house.getHouseId())) {
+            return false;
+        }
+        homesById.put(house.getHouseId(), house);
+        return true;
     }
     public boolean removeHome(House house) { return house != null && homesById.remove(house.getHouseId()) != null; }
     public House findHomeById(String houseId) { return houseId == null ? null : homesById.get(houseId); }

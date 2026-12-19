@@ -12,6 +12,7 @@ public final class AutomationEngine implements Observer { // Observer onUpdate()
     private final HashMap<String, Scene> scenesById = new HashMap<>();
     private final ArrayList<AutomationRule> rules = new ArrayList<>();
     private final ArrayList<String> history = new ArrayList<>();
+    private final HashSet<String> firedScheduleSlots = new HashSet<>();
 
     public boolean addScene(Scene scene) {
         if (scene == null || scenesById.containsKey(scene.getId())) { return false; }
@@ -43,9 +44,11 @@ public final class AutomationEngine implements Observer { // Observer onUpdate()
     }
 
     public void processSchedules(LocalTime now) {
+        if (now == null) { return; }
         String slot = String.format("%02d:%02d", now.getHour(), now.getMinute());
         for (AutomationRule rule : rules) {
-            if (rule.isDue(now)) {
+            String key = rule.getId() + "@" + slot;
+            if (rule.isDue(now) && firedScheduleSlots.add(key)) {
                 rule.trigger();
                 history.add(rule.getName() + " triggered by schedule " + slot);
             }

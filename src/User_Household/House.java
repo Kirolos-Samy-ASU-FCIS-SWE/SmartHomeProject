@@ -72,6 +72,7 @@ public class House extends DeviceGroup implements DeviceController {
     }
 
     public boolean addFloor(Floor floor) { return devices.addFloor(floor); }
+    public boolean addGroup(DeviceGroup group) { return devices.addGroup(group); }
     public boolean registerDevice(String userId, String roomId, SmartDevice device) {
         return household.canManageState(userId) && devices.registerDevice(roomId, device);
     }
