@@ -187,6 +187,7 @@ public class SmartHomeApp extends JFrame {
         registerPage("Alerts", new AlertPanel(ctx));
         registerPage("Energy", new EnergyPanel(ctx));
         registerPage("Household", new HouseholdPanel(ctx));
+        registerPage("Groups", new GroupsPanel(ctx));
 
         setMinimumSize(new Dimension(1120, 720));
         setSize(1220, 780);
@@ -261,7 +262,7 @@ public class SmartHomeApp extends JFrame {
         nav.setOpaque(false);
         nav.setLayout(new BoxLayout(nav, BoxLayout.Y_AXIS));
         nav.setBorder(new EmptyBorder(6, 10, 10, 10));
-        String[] pages = { "Overview", "Devices", "Automation", "Scenes", "Alerts", "Energy", "Household" };
+        String[] pages = { "Overview", "Devices", "Automation", "Scenes", "Alerts", "Energy", "Household", "Groups" };
         for (String page : pages) {
             NavButton btn = new NavButton(page, e -> switchPage(page));
             navButtons.add(btn);
@@ -910,8 +911,6 @@ public class SmartHomeApp extends JFrame {
         private final JLabel readingVal = new JLabel("50");
         private final DefaultListModel<String> historyModel = new DefaultListModel<>();
 
-        private final JTextField groupNameField = textField(9);
-        private final JComboBox<String> groupDeviceCombo;
         private final JTextField simTimeField = textField("07:30", 5);
 
         AutomationPanel(Context context) {
@@ -919,7 +918,6 @@ public class SmartHomeApp extends JFrame {
             sensorCombo = idCombo(id -> deviceName(c, id));
             lightCombo = idCombo(id -> deviceName(c, id));
             scheduleDeviceCombo = idCombo(id -> deviceName(c, id));
-            groupDeviceCombo = idCombo(id -> deviceName(c, id));
             readingSlider.setOpaque(false);
             readingSlider.addChangeListener(e -> readingVal.setText(String.valueOf(readingSlider.getValue())));
             readingVal.setFont(FONT_SMALL_BOLD);
@@ -942,7 +940,7 @@ public class SmartHomeApp extends JFrame {
             rulesCard.setPreferredSize(new Dimension(0, 200));
             add(rulesCard, BorderLayout.NORTH);
 
-            // Middle: Add rules + Simulate trigger & Group creation
+            // Middle: Add rules + Simulate automation triggers
             JPanel mid = new JPanel(new GridLayout(1, 2, 14, 0));
             mid.setOpaque(false);
 
@@ -958,7 +956,7 @@ public class SmartHomeApp extends JFrame {
                     styledButton("Add Schedule", ButtonStyle.PRIMARY, e -> addScheduleRule())));
             createCard.add(cForm, BorderLayout.CENTER);
 
-            RoundedPanel triggerCard = card("Test Triggers & Build Group (Composite)");
+            RoundedPanel triggerCard = card("Test Automation Triggers");
             JPanel tForm = formPanel();
 
             addFormRow(tForm, 0, "Sensor Reading:", row(readingSlider, readingVal));
@@ -971,9 +969,6 @@ public class SmartHomeApp extends JFrame {
                                 LocalTime.now().getHour(), LocalTime.now().getMinute()) + ".", ToastType.INFO);
                         c.refreshAll();
                     })));
-            addFormRow(tForm, 3, "Group name:", row(groupNameField, groupDeviceCombo));
-            addFormRow(tForm, 4, "", row(
-                    styledButton("Create Group", ButtonStyle.PRIMARY, e -> createGroup())));
             triggerCard.add(tForm, BorderLayout.CENTER);
 
             mid.add(createCard);
@@ -1070,29 +1065,6 @@ public class SmartHomeApp extends JFrame {
             c.refreshAll();
         }
 
-        private void createGroup() {
-            try {
-                String name = groupNameField.getText().trim();
-                if (name.isEmpty()) {
-                    throw new IllegalArgumentException("Group name is required");
-                }
-                String deviceId = selected(groupDeviceCombo);
-                SmartDevice dev = c.house.findDeviceById(deviceId);
-                if (dev == null) {
-                    throw new IllegalArgumentException("Select a valid device");
-                }
-                DeviceGroup group = new DeviceGroup(name);
-                group.add(dev);
-                c.house.addGroup(group);
-                groupNameField.setText("");
-                c.toast("Created composite group \"" + name + "\" containing " + dev.getName() + ".",
-                        ToastType.SUCCESS);
-            } catch (RuntimeException ex) {
-                c.toast("Create group error: " + ex.getMessage(), ToastType.ERROR);
-            }
-            c.refreshAll();
-        }
-
         private void testScheduleTime() {
             try {
                 String[] parts = simTimeField.getText().trim().split(":");
@@ -1133,7 +1105,6 @@ public class SmartHomeApp extends JFrame {
             fillIds(sensorCombo, sensorIds(c));
             fillIds(lightCombo, lightIds(c));
             fillIds(scheduleDeviceCombo, deviceIds(c));
-            fillIds(groupDeviceCombo, deviceIds(c));
             historyModel.clear();
             List<String> lines = c.house.getAutomationHistory();
             if (lines.isEmpty()) {
@@ -1142,6 +1113,186 @@ public class SmartHomeApp extends JFrame {
                 for (int i = lines.size() - 1; i >= 0; i--) {
                     historyModel.addElement(lines.get(i));
                 }
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 3b. GROUPS PANEL
+    // -------------------------------------------------------------------------
+    private static class GroupsPanel extends JPanel implements Refreshable {
+        private final Context c;
+        private final DefaultTableModel groupsModel = tableModel("Group", "Devices", "Rooms represented");
+        private final JTable groupsTable;
+        private final JTextField groupNameField = textField(16);
+        private final DefaultListModel<String> devicesModel = new DefaultListModel<>();
+        private final JList<String> devicesList = new JList<>(devicesModel);
+        private List<DeviceGroup> shownGroups = new ArrayList<>();
+        private boolean loading;
+
+        GroupsPanel(Context context) {
+            c = context;
+            setLayout(new BorderLayout(0, 14));
+            setBackground(BG_APP);
+            setBorder(new EmptyBorder(18, 22, 18, 22));
+
+            RoundedPanel groupsCard = card("Device Groups");
+            groupsTable = styledTable(groupsModel);
+            groupsTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+            groupsTable.getSelectionModel().addListSelectionListener(e -> {
+                if (!e.getValueIsAdjusting() && !loading) {
+                    showSelectedGroupMembers();
+                }
+            });
+            groupsCard.add(cleanScroll(groupsTable), BorderLayout.CENTER);
+            groupsCard.setPreferredSize(new Dimension(0, 230));
+            add(groupsCard, BorderLayout.NORTH);
+
+            JPanel lower = new JPanel(new GridLayout(1, 2, 14, 0));
+            lower.setOpaque(false);
+
+            RoundedPanel createCard = card("Create a Group");
+            JPanel createForm = formPanel();
+            addFormRow(createForm, 0, "Group name:", groupNameField);
+            addFormRow(createForm, 1, "", styledButton(
+                    "Create Group", ButtonStyle.PRIMARY, e -> createGroup()));
+            JLabel createHint = new JLabel(
+                    "<html>Groups can contain devices from different rooms.<br>"
+                            + "Create the group here, then add devices in the panel beside it.</html>");
+            createHint.setFont(FONT_SMALL);
+            createHint.setForeground(TEXT_MUTED);
+            addFormRow(createForm, 2, "", createHint);
+            createCard.add(createForm, BorderLayout.CENTER);
+
+            RoundedPanel membersCard = card("Manage Group Devices");
+            devicesList.setFont(FONT_BODY);
+            devicesList.setForeground(TEXT_PRIMARY);
+            devicesList.setBackground(BG_CARD);
+            devicesList.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
+            devicesList.setCellRenderer((list, value, index, selected, focus) -> {
+                String roomId = c.house.findRoomIdForDevice(value);
+                DeviceGroup selectedGroup = selectedGroup();
+                boolean isMember = selectedGroup != null
+                        && selectedGroup.getAllDevicesFlattened().stream()
+                                .anyMatch(device -> device.getId().equals(value));
+                String label = (isMember ? "[IN GROUP]  " : "")
+                        + deviceName(c, value) + "  —  " + roomName(c, roomId);
+                JLabel item = new JLabel(label);
+                item.setOpaque(true);
+                item.setFont(FONT_BODY);
+                item.setBorder(new EmptyBorder(5, 8, 5, 8));
+                item.setBackground(selected ? ACCENT_SOFT : BG_CARD);
+                item.setForeground(selected ? ACCENT_HOVER : TEXT_PRIMARY);
+                return item;
+            });
+            membersCard.add(cleanScroll(devicesList), BorderLayout.CENTER);
+
+            JPanel memberActions = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
+            memberActions.setOpaque(false);
+            memberActions.add(styledButton("Add Selected", ButtonStyle.PRIMARY, e -> changeMembers(true)));
+            memberActions.add(styledButton("Remove Selected", ButtonStyle.SECONDARY, e -> changeMembers(false)));
+            membersCard.add(memberActions, BorderLayout.SOUTH);
+
+            lower.add(createCard);
+            lower.add(membersCard);
+            add(lower, BorderLayout.CENTER);
+        }
+
+        private void createGroup() {
+            try {
+                String name = groupNameField.getText().trim();
+                if (name.isEmpty()) {
+                    throw new IllegalArgumentException("Group name is required.");
+                }
+                DeviceGroup group = new DeviceGroup(name);
+                if (!c.house.addGroup(group)) {
+                    throw new IllegalArgumentException("The group could not be registered.");
+                }
+                groupNameField.setText("");
+                c.toast("Created group \"" + name + "\". Select it and add devices.", ToastType.SUCCESS);
+            } catch (RuntimeException ex) {
+                c.toast("Create group error: " + ex.getMessage(), ToastType.ERROR);
+            }
+            c.refreshAll();
+        }
+
+        private DeviceGroup selectedGroup() {
+            int row = groupsTable.getSelectedRow();
+            return row >= 0 && row < shownGroups.size() ? shownGroups.get(row) : null;
+        }
+
+        private void showSelectedGroupMembers() {
+            // Keep the full-house device list visible so devices from any room
+            // can be added to the selected group.
+            devicesList.clearSelection();
+            devicesList.repaint();
+        }
+
+        private void changeMembers(boolean add) {
+            DeviceGroup group = selectedGroup();
+            if (group == null) {
+                c.toast("Select a group first.", ToastType.WARNING);
+                return;
+            }
+            List<String> selectedIds = devicesList.getSelectedValuesList();
+            if (selectedIds.isEmpty()) {
+                c.toast("Select one or more devices.", ToastType.WARNING);
+                return;
+            }
+
+            int changed = 0;
+            for (String id : selectedIds) {
+                SmartDevice device = c.house.findDeviceById(id);
+                if (device == null) {
+                    continue;
+                }
+                boolean ok = add ? group.add(device) : group.remove(device);
+                if (ok) {
+                    changed++;
+                }
+            }
+            c.toast((add ? "Added " : "Removed ") + changed + " device(s) "
+                    + (add ? "to " : "from ") + group.getName() + ".", ToastType.SUCCESS);
+            c.refreshAll();
+        }
+
+        @Override
+        public void refresh() {
+            String previouslySelectedId = selectedGroup() == null ? null : selectedGroup().getId();
+            loading = true;
+            try {
+                groupsModel.setRowCount(0);
+                shownGroups = new ArrayList<>(c.house.getGroups());
+                for (DeviceGroup group : shownGroups) {
+                    List<SmartDevice> members = group.getAllDevicesFlattened();
+                    List<String> roomNames = new ArrayList<>();
+                    for (SmartDevice device : members) {
+                        String room = roomName(c, c.house.findRoomIdForDevice(device.getId()));
+                        if (!roomNames.contains(room)) {
+                            roomNames.add(room);
+                        }
+                    }
+                    groupsModel.addRow(new Object[] {
+                            group.getName(),
+                            members.size(),
+                            roomNames.isEmpty() ? "—" : String.join(", ", roomNames)
+                    });
+                }
+                devicesModel.clear();
+                for (SmartDevice device : c.house.getAllDevices()) {
+                    devicesModel.addElement(device.getId());
+                }
+                if (previouslySelectedId != null) {
+                    for (int i = 0; i < shownGroups.size(); i++) {
+                        if (previouslySelectedId.equals(shownGroups.get(i).getId())) {
+                            groupsTable.setRowSelectionInterval(i, i);
+                            break;
+                        }
+                    }
+                }
+                showSelectedGroupMembers();
+            } finally {
+                loading = false;
             }
         }
     }
