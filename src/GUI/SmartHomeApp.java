@@ -15,6 +15,7 @@ import Devices_Management.DeviceGroup;
 import Devices_Management.Dimmable;
 import Devices_Management.SensorDevice;
 import Devices_Management.SmartDevice;
+import Devices_Management.TemperatureControllable;
 import Devices_Management.ThermostatDevice;
 import Devices_Management.Vendor;
 import Energy_Management.AwayPolicy;
@@ -44,6 +45,7 @@ import javax.swing.JPasswordField;
 import javax.swing.JScrollPane;
 import javax.swing.JSlider;
 import javax.swing.JSpinner;
+import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
@@ -80,6 +82,7 @@ import java.awt.geom.RoundRectangle2D;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.function.Function;
 
@@ -129,6 +132,8 @@ public class SmartHomeApp extends JFrame {
     private final JLabel powerPill = new JLabel();
     private final BadgeLabel roleBadge = new BadgeLabel("Owner", ACCENT, ACCENT_SOFT);
     private final JComboBox<String> userCombo;
+    private final JComboBox<String> houseCombo;
+    private boolean refreshing;
     private final JPanel toastBar = new JPanel(new BorderLayout(8, 0));
     private final JLabel toastLabel = new JLabel("Ready");
     private String currentPage = "Overview";
@@ -147,6 +152,19 @@ public class SmartHomeApp extends JFrame {
         ctx = new Context(demo, this::refreshAll, this::showToast);
         userCombo = idCombo(id -> userName(ctx, id));
         userCombo.setPreferredSize(new Dimension(130, 30));
+        houseCombo = idCombo(id -> houseName(ctx, id));
+        houseCombo.addActionListener(e -> {
+            if (refreshing) {
+                return;
+            }
+            String id = selected(houseCombo);
+            House target = id == null ? null : ctx.activeUser.findHomeById(id);
+            if (target != null && !target.equals(ctx.house)) {
+                ctx.switchHouse(target);
+                refreshAll();
+                showToast("Switched to " + target.getAddress() + ".", ToastType.INFO);
+            }
+        });
 
         setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
         getContentPane().setBackground(BG_APP);
@@ -165,6 +183,7 @@ public class SmartHomeApp extends JFrame {
         registerPage("Overview", new OverviewPanel(ctx));
         registerPage("Devices", new DevicePanel(ctx));
         registerPage("Automation", new AutomationPanel(ctx));
+        registerPage("Scenes", new ScenePanel(ctx));
         registerPage("Alerts", new AlertPanel(ctx));
         registerPage("Energy", new EnergyPanel(ctx));
         registerPage("Household", new HouseholdPanel(ctx));
@@ -221,14 +240,28 @@ public class SmartHomeApp extends JFrame {
         brandText.add(sub);
         brand.add(logo);
         brand.add(brandText);
-        sidebar.add(brand, BorderLayout.NORTH);
+
+        JPanel houseBox = new JPanel(new BorderLayout(0, 4));
+        houseBox.setOpaque(false);
+        houseBox.setBorder(new EmptyBorder(0, 14, 10, 14));
+        JLabel houseLbl = new JLabel("ACTIVE HOUSE");
+        houseLbl.setFont(FONT_SMALL_BOLD);
+        houseLbl.setForeground(TEXT_MUTED);
+        houseCombo.setPreferredSize(new Dimension(0, 30));
+        houseBox.add(houseLbl, BorderLayout.NORTH);
+        houseBox.add(houseCombo, BorderLayout.CENTER);
+        JPanel sidebarTop = new JPanel(new BorderLayout());
+        sidebarTop.setOpaque(false);
+        sidebarTop.add(brand, BorderLayout.NORTH);
+        sidebarTop.add(houseBox, BorderLayout.SOUTH);
+        sidebar.add(sidebarTop, BorderLayout.NORTH);
 
         // Nav list
         JPanel nav = new JPanel();
         nav.setOpaque(false);
         nav.setLayout(new BoxLayout(nav, BoxLayout.Y_AXIS));
         nav.setBorder(new EmptyBorder(6, 10, 10, 10));
-        String[] pages = { "Overview", "Devices", "Automation", "Alerts", "Energy", "Household" };
+        String[] pages = { "Overview", "Devices", "Automation", "Scenes", "Alerts", "Energy", "Household" };
         for (String page : pages) {
             NavButton btn = new NavButton(page, e -> switchPage(page));
             navButtons.add(btn);
@@ -351,6 +384,13 @@ public class SmartHomeApp extends JFrame {
     }
 
     private void refreshAll() {
+        refreshing = true;
+        try {
+            fillIds(houseCombo, houseIds(ctx));
+            houseCombo.setSelectedItem(ctx.house.getHouseId());
+        } finally {
+            refreshing = false;
+        }
         fillIds(userCombo, memberIds(ctx));
         userCombo.setSelectedItem(ctx.userId());
         HouseholdDirectory.Role role = ctx.house.getRole(ctx.userId());
@@ -415,6 +455,23 @@ public class SmartHomeApp extends JFrame {
             alertLog.clear();
             alertLog.addElement(new AlertEntry(AlertSeverity.INFO,
                     "[INFO] Demo household loaded: " + house.getAddress()));
+        }
+
+        /** Houses the active user belongs to (owner or member), sorted by address. */
+        List<House> homes() {
+            List<House> list = activeUser.getHomes();
+            list.sort(Comparator.comparing(House::getAddress, String.CASE_INSENSITIVE_ORDER));
+            return list;
+        }
+
+        void switchHouse(House target) {
+            if (target == null) {
+                return;
+            }
+            house = target;
+            if (house.getRole(activeUser.getUser_id()) == null) {
+                activeUser = house.getOwner();
+            }
         }
 
         String userId() {
@@ -531,6 +588,10 @@ public class SmartHomeApp extends JFrame {
         }
 
         private void applyScene() {
+            if (!c.house.household().canManageState(c.userId())) {
+                c.toast("Guests cannot apply scenes.", ToastType.ERROR);
+                return;
+            }
             String sceneId = selected(sceneCombo);
             try {
                 boolean ok = c.house.applyScene(sceneId);
@@ -802,6 +863,9 @@ public class SmartHomeApp extends JFrame {
                 c.toast(ok ? "Registered " + device.getName() + "." : "Registration denied (Guest cannot add devices).",
                         ok ? ToastType.SUCCESS : ToastType.ERROR);
                 if (ok) {
+                    if (device instanceof SensorDevice) {
+                        c.house.observeSensor((SensorDevice) device);
+                    }
                     nameField.setText("");
                 }
             } catch (RuntimeException ex) {
@@ -846,13 +910,6 @@ public class SmartHomeApp extends JFrame {
         private final JLabel readingVal = new JLabel("50");
         private final DefaultListModel<String> historyModel = new DefaultListModel<>();
 
-        private final JTextField sceneNameField = textField(9);
-        private final JComboBox<String> sceneDeviceCombo;
-        private final JComboBox<String> sceneActionCombo = new JComboBox<>(
-                new String[] { "OFF", "ON", "Brightness 100%", "Target 22A°C" });
-        private final List<Command> stagedCommands = new ArrayList<>();
-        private final JLabel stagedLabel = new JLabel("0 staged");
-
         private final JTextField groupNameField = textField(9);
         private final JComboBox<String> groupDeviceCombo;
         private final JTextField simTimeField = textField("07:30", 5);
@@ -862,7 +919,6 @@ public class SmartHomeApp extends JFrame {
             sensorCombo = idCombo(id -> deviceName(c, id));
             lightCombo = idCombo(id -> deviceName(c, id));
             scheduleDeviceCombo = idCombo(id -> deviceName(c, id));
-            sceneDeviceCombo = idCombo(id -> deviceName(c, id));
             groupDeviceCombo = idCombo(id -> deviceName(c, id));
             readingSlider.setOpaque(false);
             readingSlider.addChangeListener(e -> readingVal.setText(String.valueOf(readingSlider.getValue())));
@@ -890,7 +946,7 @@ public class SmartHomeApp extends JFrame {
             JPanel mid = new JPanel(new GridLayout(1, 2, 14, 0));
             mid.setOpaque(false);
 
-            RoundedPanel createCard = card("Create Rule & Scene (Command Pattern)");
+            RoundedPanel createCard = card("Create Rule (Observer + Command)");
             JPanel cForm = formPanel();
             cForm.setLayout(new BoxLayout(cForm, BoxLayout.Y_AXIS));
 
@@ -900,10 +956,6 @@ public class SmartHomeApp extends JFrame {
                     styledButton("Add Event", ButtonStyle.PRIMARY, e -> addEventRule())));
             addFormRow(cForm, 2, "Schedule Rule:", row(timeField, scheduleDeviceCombo, scheduleAction,
                     styledButton("Add Schedule", ButtonStyle.PRIMARY, e -> addScheduleRule())));
-            addFormRow(cForm, 3, "Create Scene:", row(sceneNameField, sceneDeviceCombo, sceneActionCombo,
-                    styledButton("+ Cmd", ButtonStyle.SECONDARY, e -> addCommandToScene()),
-                    stagedLabel,
-                    styledButton("Save Scene", ButtonStyle.SUCCESS, e -> saveScene())));
             createCard.add(cForm, BorderLayout.CENTER);
 
             RoundedPanel triggerCard = card("Test Triggers & Build Group (Composite)");
@@ -1016,63 +1068,6 @@ public class SmartHomeApp extends JFrame {
             c.refreshAll();
         }
 
-        private void addCommandToScene() {
-            try {
-                String deviceId = selected(sceneDeviceCombo);
-                if (deviceId == null) {
-                    throw new IllegalArgumentException("Select a device");
-                }
-                String roomId = c.house.findRoomIdForDevice(deviceId);
-                String actionStr = (String) sceneActionCombo.getSelectedItem();
-                Command cmd;
-                if ("ON".equals(actionStr)) {
-                    if (roomId == null) {
-                        throw new IllegalArgumentException("Selected device is not in a room");
-                    }
-                    cmd = new TurnDeviceOnCommand(c.house, c.userId(), roomId, deviceId);
-                } else if ("OFF".equals(actionStr)) {
-                    if (roomId == null) {
-                        throw new IllegalArgumentException("Selected device is not in a room");
-                    }
-                    cmd = new TurnDeviceOffCommand(c.house, c.userId(), roomId, deviceId);
-                } else if ("Brightness 100%".equals(actionStr)) {
-                    cmd = new SetLightBrightnessCommand(c.house, c.userId(), deviceId, 100);
-                } else {
-                    cmd = new SetThermostatTargetCommand(c.house, c.userId(), deviceId, 22.0);
-                }
-                stagedCommands.add(cmd);
-                stagedLabel.setText(stagedCommands.size() + " staged");
-                c.toast("Added command to staged scene: " + cmd.getDescription(), ToastType.INFO);
-            } catch (RuntimeException ex) {
-                c.toast("Command error: " + ex.getMessage(), ToastType.ERROR);
-            }
-        }
-
-        private void saveScene() {
-            try {
-                String name = sceneNameField.getText().trim();
-                if (name.isEmpty()) {
-                    throw new IllegalArgumentException("Scene name is required");
-                }
-                if (stagedCommands.isEmpty()) {
-                    throw new IllegalArgumentException("Add at least one command first");
-                }
-                Scene scene = new Scene(name);
-                for (Command cmd : stagedCommands) {
-                    scene.addCommand(cmd);
-                }
-                c.house.addScene(scene);
-                stagedCommands.clear();
-                sceneNameField.setText("");
-                stagedLabel.setText("0 staged");
-                c.toast("Created scene \"" + name + "\" with " + scene.getCommandCount() + " commands.",
-                        ToastType.SUCCESS);
-            } catch (RuntimeException ex) {
-                c.toast("Save scene error: " + ex.getMessage(), ToastType.ERROR);
-            }
-            c.refreshAll();
-        }
-
         private void createGroup() {
             try {
                 String name = groupNameField.getText().trim();
@@ -1136,7 +1131,6 @@ public class SmartHomeApp extends JFrame {
             fillIds(sensorCombo, sensorIds(c));
             fillIds(lightCombo, lightIds(c));
             fillIds(scheduleDeviceCombo, deviceIds(c));
-            fillIds(sceneDeviceCombo, deviceIds(c));
             fillIds(groupDeviceCombo, deviceIds(c));
             historyModel.clear();
             List<String> lines = c.house.getAutomationHistory();
@@ -1147,6 +1141,330 @@ public class SmartHomeApp extends JFrame {
                     historyModel.addElement(lines.get(i));
                 }
             }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 3b. SCENES PANEL
+    // -------------------------------------------------------------------------
+    private static class ScenePanel extends JPanel implements Refreshable {
+        private final Context c;
+        private final DefaultTableModel scenesModel = tableModel("Scene", "Commands");
+        private final JTable sceneTable;
+        private final DefaultListModel<String> previewModel = new DefaultListModel<>();
+        private final JLabel previewTitle = new JLabel("Select a scene to see its commands");
+
+        private final JTextField sceneNameField = textField(14);
+        private final JComboBox<String> deviceCombo;
+        private final JComboBox<String> actionCombo = new JComboBox<>(new String[] {
+                "Turn ON", "Turn OFF", "Set brightness (%)", "Set target (\u00B0C)" });
+        private final JSpinner valueSpinner = new JSpinner(new SpinnerNumberModel(100, 0, 100, 5));
+        private final DefaultListModel<String> stagedModel = new DefaultListModel<>();
+        private final List<Command> stagedCommands = new ArrayList<>();
+        private final JList<String> stagedList = new JList<>(stagedModel);
+        private final JLabel stagedLabel = new JLabel("0 staged");
+
+        private List<Scene> shown = new ArrayList<>();
+        private String selectedSceneId;
+        private House stagedFor;
+        private boolean loading;
+
+        ScenePanel(Context context) {
+            c = context;
+            deviceCombo = idCombo(id -> deviceName(c, id));
+            valueSpinner.setPreferredSize(new Dimension(70, 28));
+            stagedLabel.setFont(FONT_SMALL_BOLD);
+            stagedLabel.setForeground(TEXT_MUTED);
+
+            setLayout(new BorderLayout(0, 14));
+            setBackground(BG_APP);
+            setBorder(new EmptyBorder(18, 22, 18, 22));
+
+            // Saved scenes (left) + command preview (right)
+            RoundedPanel listCard = card("Saved Scenes");
+            sceneTable = styledTable(scenesModel);
+            sceneTable.getSelectionModel().addListSelectionListener(e -> {
+                if (e.getValueIsAdjusting() || loading) {
+                    return;
+                }
+                int row = sceneTable.getSelectedRow();
+                selectedSceneId = row >= 0 && row < shown.size() ? shown.get(row).getId() : null;
+                refreshPreview();
+            });
+            JPanel listActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+            listActions.setOpaque(false);
+            listActions.add(styledButton("Apply Selected", ButtonStyle.SUCCESS, e -> applySelected()));
+            listActions.add(styledButton("Delete Selected", ButtonStyle.DANGER, e -> deleteSelected()));
+            listCard.add(cleanScroll(sceneTable), BorderLayout.CENTER);
+            listCard.add(listActions, BorderLayout.SOUTH);
+
+            RoundedPanel previewCard = card("Scene Commands");
+            previewTitle.setFont(FONT_SMALL_BOLD);
+            previewTitle.setForeground(TEXT_MUTED);
+            JList<String> previewList = new JList<>(previewModel);
+            previewList.setFont(FONT_BODY);
+            previewList.setForeground(TEXT_PRIMARY);
+            previewList.setBorder(new EmptyBorder(4, 8, 4, 8));
+            JPanel previewBody = new JPanel(new BorderLayout(0, 6));
+            previewBody.setOpaque(false);
+            previewBody.add(previewTitle, BorderLayout.NORTH);
+            previewBody.add(cleanScroll(previewList), BorderLayout.CENTER);
+            previewCard.add(previewBody, BorderLayout.CENTER);
+
+            JPanel top = new JPanel(new GridLayout(1, 2, 14, 0));
+            top.setOpaque(false);
+            top.add(listCard);
+            top.add(previewCard);
+            add(top, BorderLayout.CENTER);
+
+            // Scene builder (bottom)
+            RoundedPanel builder = card("Build a New Scene (Command Pattern)");
+            JPanel form = formPanel();
+            addFormRow(form, 0, "Scene name:", sceneNameField);
+            addFormRow(form, 1, "Device:", deviceCombo);
+            addFormRow(form, 2, "Action:", row(actionCombo, valueSpinner));
+            addFormRow(form, 3, "", row(
+                    styledButton("Add Command", ButtonStyle.SECONDARY, e -> addCommand()),
+                    styledButton("Save Scene", ButtonStyle.SUCCESS, e -> saveScene()),
+                    stagedLabel));
+            JPanel formWrap = new JPanel(new BorderLayout());
+            formWrap.setOpaque(false);
+            formWrap.add(form, BorderLayout.NORTH);
+
+            stagedList.setFont(FONT_BODY);
+            stagedList.setBorder(new EmptyBorder(4, 8, 4, 8));
+            JLabel stagedTitle = new JLabel("Staged commands (run in this order)");
+            stagedTitle.setFont(FONT_SMALL_BOLD);
+            stagedTitle.setForeground(TEXT_SECONDARY);
+            JPanel stagedBox = new JPanel(new BorderLayout(0, 6));
+            stagedBox.setOpaque(false);
+            stagedBox.add(stagedTitle, BorderLayout.NORTH);
+            stagedBox.add(cleanScroll(stagedList), BorderLayout.CENTER);
+            stagedBox.add(row(
+                    styledButton("Remove Selected", ButtonStyle.SECONDARY, e -> removeStaged()),
+                    styledButton("Clear", ButtonStyle.SECONDARY, e -> {
+                        stagedCommands.clear();
+                        syncStaged();
+                    })), BorderLayout.SOUTH);
+
+            JPanel body = new JPanel(new GridLayout(1, 2, 14, 0));
+            body.setOpaque(false);
+            body.add(formWrap);
+            body.add(stagedBox);
+            builder.add(body, BorderLayout.CENTER);
+            builder.setPreferredSize(new Dimension(0, 235));
+            add(builder, BorderLayout.SOUTH);
+
+            actionCombo.addActionListener(e -> onActionChanged());
+            onActionChanged();
+        }
+
+        private void onActionChanged() {
+            String action = (String) actionCombo.getSelectedItem();
+            if (action != null && action.startsWith("Set brightness")) {
+                valueSpinner.setModel(new SpinnerNumberModel(100, 0, 100, 5));
+                valueSpinner.setEnabled(true);
+            } else if (action != null && action.startsWith("Set target")) {
+                valueSpinner.setModel(new SpinnerNumberModel(22.0, 5.0, 35.0, 0.5));
+                valueSpinner.setEnabled(true);
+            } else {
+                valueSpinner.setEnabled(false);
+            }
+        }
+
+        private boolean requireManage() {
+            if (c.house.household().canManageState(c.userId())) {
+                return true;
+            }
+            c.toast("Guests cannot create, apply or delete scenes.", ToastType.ERROR);
+            return false;
+        }
+
+        private Scene selectedScene() {
+            return c.house.findSceneById(selectedSceneId);
+        }
+
+        private void addCommand() {
+            if (!requireManage()) {
+                return;
+            }
+            try {
+                String deviceId = selected(deviceCombo);
+                SmartDevice device = c.house.findDeviceById(deviceId);
+                if (device == null) {
+                    throw new IllegalArgumentException("Select a device");
+                }
+                String roomId = c.house.findRoomIdForDevice(deviceId);
+                String action = (String) actionCombo.getSelectedItem();
+                Command cmd;
+                if ("Turn ON".equals(action) || "Turn OFF".equals(action)) {
+                    if (roomId == null) {
+                        throw new IllegalArgumentException("Selected device is not in a room");
+                    }
+                    if ("Turn ON".equals(action)) {
+                        cmd = new TurnDeviceOnCommand(c.house, c.userId(), roomId, deviceId);
+                    } else {
+                        cmd = new TurnDeviceOffCommand(c.house, c.userId(), roomId, deviceId);
+                    }
+                } else if (action != null && action.startsWith("Set brightness")) {
+                    if (!(device instanceof Dimmable)) {
+                        throw new IllegalArgumentException(device.getName() + " is not dimmable");
+                    }
+                    cmd = new SetLightBrightnessCommand(c.house, c.userId(), deviceId,
+                            ((Number) valueSpinner.getValue()).intValue());
+                } else {
+                    if (!(device instanceof TemperatureControllable)) {
+                        throw new IllegalArgumentException(device.getName() + " has no target temperature");
+                    }
+                    cmd = new SetThermostatTargetCommand(c.house, c.userId(), deviceId,
+                            ((Number) valueSpinner.getValue()).doubleValue());
+                }
+                stagedCommands.add(cmd);
+                syncStaged();
+                c.toast("Staged: " + cmd.getDescription(), ToastType.INFO);
+            } catch (RuntimeException ex) {
+                c.toast("Command error: " + ex.getMessage(), ToastType.ERROR);
+            }
+        }
+
+        private void removeStaged() {
+            int idx = stagedList.getSelectedIndex();
+            if (idx < 0 || idx >= stagedCommands.size()) {
+                c.toast("Select a staged command first.", ToastType.WARNING);
+                return;
+            }
+            stagedCommands.remove(idx);
+            syncStaged();
+        }
+
+        private void syncStaged() {
+            stagedModel.clear();
+            for (int i = 0; i < stagedCommands.size(); i++) {
+                stagedModel.addElement((i + 1) + ". " + stagedCommands.get(i).getDescription());
+            }
+            stagedLabel.setText(stagedCommands.size() + " staged");
+        }
+
+        private void saveScene() {
+            if (!requireManage()) {
+                return;
+            }
+            try {
+                String name = sceneNameField.getText().trim();
+                if (name.isEmpty()) {
+                    throw new IllegalArgumentException("Scene name is required");
+                }
+                if (stagedCommands.isEmpty()) {
+                    throw new IllegalArgumentException("Add at least one command first");
+                }
+                for (Scene existing : c.house.getScenes()) {
+                    if (existing.getName().equalsIgnoreCase(name)) {
+                        throw new IllegalArgumentException("A scene named \"" + name + "\" already exists");
+                    }
+                }
+                Scene scene = new Scene(name);
+                for (Command cmd : stagedCommands) {
+                    scene.addCommand(cmd);
+                }
+                if (!c.house.addScene(scene)) {
+                    throw new IllegalStateException("Scene could not be saved");
+                }
+                selectedSceneId = scene.getId();
+                stagedCommands.clear();
+                syncStaged();
+                sceneNameField.setText("");
+                c.toast("Created scene \"" + name + "\" with " + scene.getCommandCount() + " commands.",
+                        ToastType.SUCCESS);
+            } catch (RuntimeException ex) {
+                c.toast("Save scene error: " + ex.getMessage(), ToastType.ERROR);
+            }
+            c.refreshAll();
+        }
+
+        private void applySelected() {
+            Scene scene = selectedScene();
+            if (scene == null) {
+                c.toast("Select a scene first.", ToastType.WARNING);
+                return;
+            }
+            if (!requireManage()) {
+                return;
+            }
+            try {
+                boolean ok = c.house.applyScene(scene.getId());
+                c.toast(ok ? "Scene \"" + scene.getName() + "\" applied." : "Scene not found.",
+                        ok ? ToastType.SUCCESS : ToastType.WARNING);
+            } catch (RuntimeException ex) {
+                c.toast("Scene failed: " + ex.getMessage(), ToastType.ERROR);
+            }
+            c.refreshAll();
+        }
+
+        private void deleteSelected() {
+            Scene scene = selectedScene();
+            if (scene == null) {
+                c.toast("Select a scene first.", ToastType.WARNING);
+                return;
+            }
+            if (!requireManage()) {
+                return;
+            }
+            if (c.house.removeScene(scene.getId())) {
+                selectedSceneId = null;
+                c.toast("Deleted scene \"" + scene.getName() + "\".", ToastType.SUCCESS);
+            } else {
+                c.toast("Scene could not be deleted.", ToastType.ERROR);
+            }
+            c.refreshAll();
+        }
+
+        private void refreshPreview() {
+            previewModel.clear();
+            Scene scene = selectedScene();
+            if (scene == null) {
+                previewTitle.setText("Select a scene to see its commands");
+                return;
+            }
+            previewTitle.setText(scene.getName() + " \u2014 " + scene.getCommandCount() + " command(s), run in order");
+            int i = 1;
+            for (Command cmd : scene.getCommands()) {
+                previewModel.addElement((i++) + ". " + cmd.getDescription());
+            }
+        }
+
+        @Override
+        public void refresh() {
+            if (stagedFor != c.house) {
+                // Staged commands are bound to one house; drop them when the house changes.
+                stagedCommands.clear();
+                syncStaged();
+                stagedFor = c.house;
+                selectedSceneId = null;
+            }
+            fillIds(deviceCombo, deviceIds(c));
+
+            loading = true;
+            try {
+                scenesModel.setRowCount(0);
+                shown = new ArrayList<>(c.house.getScenes());
+                shown.sort(Comparator.comparing(Scene::getName, String.CASE_INSENSITIVE_ORDER));
+                int selectedRow = -1;
+                for (int i = 0; i < shown.size(); i++) {
+                    Scene s = shown.get(i);
+                    scenesModel.addRow(new Object[] { s.getName(), s.getCommandCount() });
+                    if (s.getId().equals(selectedSceneId)) {
+                        selectedRow = i;
+                    }
+                }
+                if (selectedRow >= 0) {
+                    sceneTable.setRowSelectionInterval(selectedRow, selectedRow);
+                } else {
+                    selectedSceneId = null;
+                }
+            } finally {
+                loading = false;
+            }
+            refreshPreview();
         }
     }
 
@@ -1417,6 +1735,8 @@ public class SmartHomeApp extends JFrame {
     // -------------------------------------------------------------------------
     private static class HouseholdPanel extends JPanel implements Refreshable {
         private final Context c;
+
+        // Members & access
         private final DefaultTableModel model = tableModel("Name", "Email", "Role");
         private final JTextField name = textField(12);
         private final JTextField email = textField(15);
@@ -1430,23 +1750,52 @@ public class SmartHomeApp extends JFrame {
         private final JComboBox<String> roomCombo;
         private final JComboBox<String> deviceCombo;
 
+        // Houses & structure
+        private final DefaultTableModel housesModel = tableModel("Address", "Your Role", "Floors",
+                "Rooms", "Devices", "Members", "Status");
+        private final JTable housesTable;
+        private final JTextField addressField = textField(18);
+        private final JComboBox<String> floorCombo;
+        private final JTextField roomNameField = textField(9);
+        private List<House> shownHomes = new ArrayList<>();
+
         HouseholdPanel(Context context) {
             c = context;
             memberCombo = idCombo(id -> userName(c, id));
             guestCombo = idCombo(id -> userName(c, id));
             roomCombo = idCombo(id -> roomName(c, id));
             deviceCombo = idCombo(id -> deviceName(c, id));
+            floorCombo = idCombo(id -> floorName(c, id));
+            floorCombo.setPreferredSize(new Dimension(90, 30));
             password.setFont(FONT_BODY);
+            housesTable = styledTable(housesModel);
 
-            setLayout(new BorderLayout(0, 14));
+            setLayout(new BorderLayout());
             setBackground(BG_APP);
             setBorder(new EmptyBorder(18, 22, 18, 22));
+
+            JTabbedPane tabs = new JTabbedPane();
+            tabs.setFont(FONT_BODY_BOLD);
+            tabs.addTab("Members & Access", buildMembersTab());
+            tabs.addTab("Houses & Structure", buildHousesTab());
+            add(tabs, BorderLayout.CENTER);
+        }
+
+        private JPanel newTab() {
+            JPanel tab = new JPanel(new BorderLayout(0, 14));
+            tab.setBackground(BG_APP);
+            tab.setBorder(new EmptyBorder(12, 0, 0, 0));
+            return tab;
+        }
+
+        private JPanel buildMembersTab() {
+            JPanel tab = newTab();
 
             RoundedPanel membersCard = card("Household Members");
             JTable table = styledTable(model);
             table.getColumnModel().getColumn(2).setCellRenderer(roleRenderer());
             membersCard.add(cleanScroll(table), BorderLayout.CENTER);
-            add(membersCard, BorderLayout.CENTER);
+            tab.add(membersCard, BorderLayout.CENTER);
 
             JPanel bottom = new JPanel(new GridLayout(1, 2, 14, 0));
             bottom.setOpaque(false);
@@ -1473,9 +1822,117 @@ public class SmartHomeApp extends JFrame {
 
             bottom.add(addCard);
             bottom.add(grantCard);
-            add(bottom, BorderLayout.SOUTH);
+            tab.add(bottom, BorderLayout.SOUTH);
+            return tab;
         }
 
+        private JPanel buildHousesTab() {
+            JPanel tab = newTab();
+
+            RoundedPanel listCard = card("My Houses");
+            housesTable.getColumnModel().getColumn(1).setCellRenderer(roleRenderer());
+            JPanel listActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+            listActions.setOpaque(false);
+            listActions.add(styledButton("Open Selected House", ButtonStyle.PRIMARY, e -> openSelectedHouse()));
+            listCard.add(cleanScroll(housesTable), BorderLayout.CENTER);
+            listCard.add(listActions, BorderLayout.SOUTH);
+            tab.add(listCard, BorderLayout.CENTER);
+
+            JPanel bottom = new JPanel(new GridLayout(1, 2, 14, 0));
+            bottom.setOpaque(false);
+
+            RoundedPanel addHouseCard = card("Add House");
+            JPanel hForm = formPanel();
+            addFormRow(hForm, 0, "Address:", addressField);
+            addFormRow(hForm, 1, "", row(styledButton("Create House", ButtonStyle.PRIMARY, e -> createHouse())));
+            JLabel hint = new JLabel("You become the Owner. Starts with Floor 0 and a Living Room.");
+            hint.setFont(FONT_SMALL);
+            hint.setForeground(TEXT_MUTED);
+            addHouseCard.add(hForm, BorderLayout.CENTER);
+            addHouseCard.add(hint, BorderLayout.SOUTH);
+
+            RoundedPanel structCard = card("Floors & Rooms (active house)");
+            JPanel sForm = formPanel();
+            addFormRow(sForm, 0, "New floor:", row(styledButton("Add Floor", ButtonStyle.PRIMARY, e -> addFloor())));
+            addFormRow(sForm, 1, "New room:", row(floorCombo, roomNameField,
+                    styledButton("Add Room", ButtonStyle.PRIMARY, e -> addRoom())));
+            structCard.add(sForm, BorderLayout.CENTER);
+
+            bottom.add(addHouseCard);
+            bottom.add(structCard);
+            tab.add(bottom, BorderLayout.SOUTH);
+            return tab;
+        }
+
+        // ---- houses ----
+        private void openSelectedHouse() {
+            int row = housesTable.getSelectedRow();
+            if (row < 0 || row >= shownHomes.size()) {
+                c.toast("Select a house row first.", ToastType.WARNING);
+                return;
+            }
+            House target = shownHomes.get(row);
+            c.switchHouse(target);
+            c.toast("Switched to " + target.getAddress() + ".", ToastType.INFO);
+            c.refreshAll();
+        }
+
+        private void createHouse() {
+            try {
+                String address = addressField.getText().trim();
+                if (address.isEmpty()) {
+                    throw new IllegalArgumentException("Address is required");
+                }
+                for (House existing : c.homes()) {
+                    if (existing.getAddress().equalsIgnoreCase(address)) {
+                        throw new IllegalArgumentException("You already have a house at this address");
+                    }
+                }
+                House home = c.activeUser.createHome(address);
+                Floor ground = new Floor(0);
+                ground.addRoom(new Room("Living Room"));
+                home.addFloor(ground);
+                addressField.setText("");
+                c.switchHouse(home);
+                c.toast("Created house \"" + address + "\" and switched to it.", ToastType.SUCCESS);
+            } catch (RuntimeException ex) {
+                c.toast("Add house error: " + ex.getMessage(), ToastType.ERROR);
+            }
+            c.refreshAll();
+        }
+
+        private void addFloor() {
+            int next = 0;
+            for (Floor f : c.house.getFloors()) {
+                next = Math.max(next, f.getFloor_order() + 1);
+            }
+            boolean ok = c.house.addFloor(c.userId(), new Floor(next));
+            c.toast(ok ? "Added Floor " + next + "." : "Add floor denied (Guests cannot change the structure).",
+                    ok ? ToastType.SUCCESS : ToastType.ERROR);
+            c.refreshAll();
+        }
+
+        private void addRoom() {
+            try {
+                String floorId = selected(floorCombo);
+                if (floorId == null) {
+                    throw new IllegalArgumentException("Add a floor first");
+                }
+                Room room = new Room(roomNameField.getText().trim());
+                boolean ok = c.house.addRoom(c.userId(), floorId, room);
+                c.toast(ok ? "Added room \"" + room.getRoom_name() + "\" to " + floorName(c, floorId) + "."
+                        : "Add room denied (Guests cannot change the structure).",
+                        ok ? ToastType.SUCCESS : ToastType.ERROR);
+                if (ok) {
+                    roomNameField.setText("");
+                }
+            } catch (RuntimeException ex) {
+                c.toast("Add room error: " + ex.getMessage(), ToastType.ERROR);
+            }
+            c.refreshAll();
+        }
+
+        // ---- members (unchanged) ----
         private void addMember() {
             try {
                 String pw = new String(password.getPassword());
@@ -1539,6 +1996,20 @@ public class SmartHomeApp extends JFrame {
             fillIds(guestCombo, allIds);
             fillIds(roomCombo, roomIds(c));
             fillIds(deviceCombo, deviceIds(c));
+
+            housesModel.setRowCount(0);
+            shownHomes = c.homes();
+            for (House h : shownHomes) {
+                int rooms = 0;
+                for (Floor f : h.getFloors()) {
+                    rooms += f.getRooms().size();
+                }
+                HouseholdDirectory.Role role = h.getRole(c.userId());
+                housesModel.addRow(new Object[] { h.getAddress(), role == null ? "-" : role.name(),
+                        h.getFloors().size(), rooms, h.getAllDevices().size(), h.getMembers().size(),
+                        h.equals(c.house) ? "ACTIVE" : "" });
+            }
+            fillIds(floorCombo, floorIds(c));
         }
     }
 
@@ -1677,6 +2148,11 @@ public class SmartHomeApp extends JFrame {
                     g2.drawLine(ix + 6, iy + 1, ix + 5, iy + 7);
                     g2.drawLine(ix + 5, iy + 7, ix + 11, iy - 1);
                     g2.drawLine(ix + 11, iy - 1, ix + 7, iy - 1);
+                    break;
+                case "Scenes":
+                    g2.drawLine(ix + 2, iy - 6, ix + 2, iy + 6);
+                    g2.drawLine(ix + 2, iy - 6, ix + 11, iy);
+                    g2.drawLine(ix + 2, iy + 6, ix + 11, iy);
                     break;
                 case "Alerts":
                     g2.drawLine(ix + 6, iy - 6, ix + 1, iy + 5);
@@ -2040,6 +2516,36 @@ public class SmartHomeApp extends JFrame {
     private static String deviceName(Context c, String id) {
         SmartDevice device = c.house.findDeviceById(id);
         return device == null ? id : device.getName();
+    }
+
+    private static String houseName(Context c, String id) {
+        House h = c.activeUser.findHomeById(id);
+        return h == null ? id : h.getAddress();
+    }
+
+    private static List<String> houseIds(Context c) {
+        ArrayList<String> ids = new ArrayList<>();
+        for (House h : c.homes()) {
+            ids.add(h.getHouseId());
+        }
+        return ids;
+    }
+
+    private static String floorName(Context c, String id) {
+        for (Floor f : c.house.getFloors()) {
+            if (f.getFloor_id().equals(id)) {
+                return "Floor " + f.getFloor_order();
+            }
+        }
+        return id;
+    }
+
+    private static List<String> floorIds(Context c) {
+        ArrayList<String> ids = new ArrayList<>();
+        for (Floor f : c.house.getFloors()) {
+            ids.add(f.getFloor_id());
+        }
+        return ids;
     }
 
     private static List<String> memberIds(Context c) {
