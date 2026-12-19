@@ -82,16 +82,21 @@ import java.awt.geom.RoundRectangle2D;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.function.Function;
 
 /**
  * Modern light-mode Swing dashboard for Smart Home.
  * Every control delegates through the House facade; zero external JAR
- * dependencies.
+ * dependencies. Starts at a login / registration screen backed by the User
+ * class.
  */
-@SuppressWarnings({ "serial", "this-escape" })
 public class SmartHomeApp extends JFrame {
     // Light mode palette
     static final Color BG_APP = new Color(0xF1, 0xF5, 0xF9); // slate-100
@@ -123,6 +128,7 @@ public class SmartHomeApp extends JFrame {
     static final Font FONT_KPI = new Font("Segoe UI", Font.BOLD, 24);
 
     private final Context ctx;
+    private final AccountStore store;
     private final ArrayList<Refreshable> panels = new ArrayList<>();
     private final ArrayList<NavButton> navButtons = new ArrayList<>();
     private final CardLayout contentLayout = new CardLayout();
@@ -130,8 +136,8 @@ public class SmartHomeApp extends JFrame {
     private final JLabel pageTitle = new JLabel("Overview");
     private final JLabel addressLabel = new JLabel();
     private final JLabel powerPill = new JLabel();
+    private final JLabel userLabel = new JLabel();
     private final BadgeLabel roleBadge = new BadgeLabel("Owner", ACCENT, ACCENT_SOFT);
-    private final JComboBox<String> userCombo;
     private final JComboBox<String> houseCombo;
     private boolean refreshing;
     private final JPanel toastBar = new JPanel(new BorderLayout(8, 0));
@@ -144,21 +150,31 @@ public class SmartHomeApp extends JFrame {
         } catch (Exception ignored) {
             // Fall back cleanly if system L&F is unavailable.
         }
-        SwingUtilities.invokeLater(() -> new SmartHomeApp(DemoData.build()).setVisible(true));
+        SwingUtilities.invokeLater(() -> {
+            DemoData.Result demo = DemoData.build();
+            AccountStore store = new AccountStore();
+            store.seed(demo);
+            showLogin(store, demo);
+        });
     }
 
-    public SmartHomeApp(DemoData.Result demo) {
+    static void showLogin(AccountStore store, DemoData.Result demo) {
+        new LoginFrame(store, demo).setVisible(true);
+    }
+
+    public SmartHomeApp(DemoData.Result demo, User user, AccountStore store) {
         super("Smart Home — Automation & Energy Dashboard");
+        this.store = store;
         ctx = new Context(demo, this::refreshAll, this::showToast);
-        userCombo = idCombo(id -> userName(ctx, id));
-        userCombo.setPreferredSize(new Dimension(130, 30));
+        ctx.store = store;
+        ctx.signIn(user);
         houseCombo = idCombo(id -> houseName(ctx, id));
         houseCombo.addActionListener(e -> {
             if (refreshing) {
                 return;
             }
             String id = selected(houseCombo);
-            House target = id == null ? null : ctx.activeUser.findHomeById(id);
+            House target = ctx.findHome(id);
             if (target != null && !target.equals(ctx.house)) {
                 ctx.switchHouse(target);
                 refreshAll();
@@ -277,8 +293,9 @@ public class SmartHomeApp extends JFrame {
         bottom.setBorder(new EmptyBorder(10, 14, 14, 14));
         JButton resetBtn = styledButton("Reset demo data", ButtonStyle.SECONDARY, e -> {
             ctx.reset(DemoData.build());
+            store.seed(ctx.demo);
             refreshAll();
-            showToast("Demo household reset to initial state.", ToastType.INFO);
+            showToast("Demo reset. Signed in as " + ctx.activeUser.getUser_name() + ".", ToastType.INFO);
         });
         resetBtn.setPreferredSize(new Dimension(0, 34));
         bottom.add(resetBtn, BorderLayout.CENTER);
@@ -312,26 +329,19 @@ public class SmartHomeApp extends JFrame {
         powerPill.setBackground(ACCENT_SOFT);
         powerPill.setBorder(new EmptyBorder(5, 10, 5, 10));
 
-        JLabel userLbl = new JLabel("Active user:");
-        userLbl.setFont(FONT_SMALL_BOLD);
-        userLbl.setForeground(TEXT_SECONDARY);
+        userLabel.setFont(FONT_BODY_BOLD);
+        userLabel.setForeground(TEXT_PRIMARY);
 
-        JButton switchBtn = styledButton("Switch", ButtonStyle.PRIMARY, e -> {
-            User user = ctx.house.findMemberById(selected(userCombo));
-            if (user != null) {
-                ctx.activeUser = user;
-                refreshAll();
-                showToast("Signed in as " + user.getUser_name()
-                        + " (" + ctx.house.getRole(user.getUser_id()) + ").", ToastType.INFO);
-            }
+        JButton signOutBtn = styledButton("Sign out", ButtonStyle.SECONDARY, e -> {
+            dispose();
+            showLogin(store, ctx.demo);
         });
 
         right.add(powerPill);
         right.add(Box.createHorizontalStrut(6));
-        right.add(userLbl);
-        right.add(userCombo);
-        right.add(switchBtn);
+        right.add(userLabel);
         right.add(roleBadge);
+        right.add(signOutBtn);
         header.add(right, BorderLayout.EAST);
         return header;
     }
@@ -392,8 +402,7 @@ public class SmartHomeApp extends JFrame {
         } finally {
             refreshing = false;
         }
-        fillIds(userCombo, memberIds(ctx));
-        userCombo.setSelectedItem(ctx.userId());
+        userLabel.setText(ctx.activeUser.getUser_name());
         HouseholdDirectory.Role role = ctx.house.getRole(ctx.userId());
         String roleText = role == null ? "None" : role.name();
         if (role == HouseholdDirectory.Role.Owner) {
@@ -438,6 +447,7 @@ public class SmartHomeApp extends JFrame {
         DemoData.Result demo;
         House house;
         User activeUser;
+        AccountStore store;
         final DefaultListModel<AlertEntry> alertLog = new DefaultListModel<>();
         final Runnable onRefresh;
         final ToastSink onToast;
@@ -458,11 +468,53 @@ public class SmartHomeApp extends JFrame {
                     "[INFO] Demo household loaded: " + house.getAddress()));
         }
 
-        /** Houses the active user belongs to (owner or member), sorted by address. */
+        /**
+         * Attach a logged-in user: open the first house they own or belong to, else
+         * create one.
+         */
+        void signIn(User user) {
+            activeUser = user;
+            List<House> mine = homes();
+            House home;
+            if (!mine.isEmpty()) {
+                home = mine.get(0);
+            } else {
+                home = user.createHome(user.getUser_name() + "'s Home");
+                Floor ground = new Floor(0);
+                ground.addRoom(new Room("Living Room"));
+                home.addFloor(ground);
+            }
+            house = home;
+        }
+
+        /** Houses the active user owns OR is a member/guest of, sorted by address. */
         List<House> homes() {
-            List<House> list = activeUser.getHomes();
+            Map<String, House> found = new LinkedHashMap<>();
+            for (House h : activeUser.getHomes()) {
+                found.put(h.getHouseId(), h);
+            }
+            if (store != null) {
+                for (House h : store.allHouses()) {
+                    if (h.getRole(activeUser.getUser_id()) != null) {
+                        found.put(h.getHouseId(), h);
+                    }
+                }
+            }
+            List<House> list = new ArrayList<>(found.values());
             list.sort(Comparator.comparing(House::getAddress, String.CASE_INSENSITIVE_ORDER));
             return list;
+        }
+
+        House findHome(String id) {
+            if (id == null) {
+                return null;
+            }
+            for (House h : homes()) {
+                if (id.equals(h.getHouseId())) {
+                    return h;
+                }
+            }
+            return null;
         }
 
         void switchHouse(House target) {
@@ -495,6 +547,226 @@ public class SmartHomeApp extends JFrame {
         AlertEntry(AlertSeverity severity, String text) {
             this.severity = severity;
             this.text = text;
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // LOGIN / REGISTRATION
+    // -------------------------------------------------------------------------
+    /**
+     * In-memory account directory keyed by normalised email. Uses
+     * User.checkPassword.
+     */
+    static final class AccountStore {
+        private final Map<String, User> byEmail = new HashMap<>();
+
+        private static String key(String email) {
+            return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+        }
+
+        private House demoHouse;
+
+        void seed(DemoData.Result demo) {
+            demoHouse = demo.getHouse();
+            Collection<User> users = demoHouse.getMembers();
+            for (User u : users) {
+                byEmail.put(key(u.getEmail()), u);
+            }
+        }
+
+        User findByEmail(String email) {
+            return byEmail.get(key(email));
+        }
+
+        /** Make a user (e.g. one added as a house member) able to sign in. */
+        void add(User user) {
+            byEmail.putIfAbsent(key(user.getEmail()), user);
+        }
+
+        /**
+         * Every known house: the demo house plus every house owned by a known account.
+         */
+        Collection<House> allHouses() {
+            Map<String, House> all = new LinkedHashMap<>();
+            if (demoHouse != null) {
+                all.put(demoHouse.getHouseId(), demoHouse);
+            }
+            for (User u : byEmail.values()) {
+                for (House h : u.getHomes()) {
+                    all.put(h.getHouseId(), h);
+                }
+            }
+            return all.values();
+        }
+
+        User authenticate(String email, String password) {
+            User u = byEmail.get(key(email));
+            if (u == null || password == null || password.isEmpty()) {
+                return null;
+            }
+            return u.checkPassword(password) ? u : null;
+        }
+
+        User register(String name, String email, String password) {
+            String k = key(email);
+            if (name == null || name.trim().isEmpty()) {
+                throw new IllegalArgumentException("Name is required.");
+            }
+            if (!k.matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")) {
+                throw new IllegalArgumentException("Enter a valid email address.");
+            }
+            if (password == null || password.length() < 6) {
+                throw new IllegalArgumentException("Password must be at least 6 characters.");
+            }
+            if (byEmail.containsKey(k)) {
+                throw new IllegalArgumentException("An account with this email already exists.");
+            }
+            User user = new User(name.trim(), email.trim(), password);
+            byEmail.put(k, user);
+            return user;
+        }
+    }
+
+    private static class LoginFrame extends JFrame {
+        private final AccountStore store;
+        private final DemoData.Result demo;
+        private final CardLayout cards = new CardLayout();
+        private final JPanel cardHost = new JPanel(cards);
+
+        private final JTextField loginEmail = textField(20);
+        private final JPasswordField loginPassword = new JPasswordField(20);
+        private final JLabel loginError = errorLabel();
+        private JButton signInBtn;
+
+        private final JTextField regName = textField(20);
+        private final JTextField regEmail = textField(20);
+        private final JPasswordField regPassword = new JPasswordField(20);
+        private final JPasswordField regConfirm = new JPasswordField(20);
+        private final JLabel regError = errorLabel();
+        private JButton createBtn;
+
+        LoginFrame(AccountStore store, DemoData.Result demo) {
+            super("Smart Home — Sign in");
+            this.store = store;
+            this.demo = demo;
+            setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
+            setLayout(new BorderLayout());
+            getContentPane().setBackground(BG_APP);
+
+            add(buildBrandPanel(), BorderLayout.WEST);
+
+            cardHost.setOpaque(false);
+            cardHost.add(buildSignIn(), "signin");
+            cardHost.add(buildRegister(), "register");
+            JPanel right = new JPanel(new GridBagLayout());
+            right.setBackground(BG_APP);
+            right.add(cardHost);
+            add(right, BorderLayout.CENTER);
+
+            setSize(880, 560);
+            setMinimumSize(new Dimension(760, 520));
+            setLocationRelativeTo(null);
+            showCard("signin");
+        }
+
+        private static JLabel errorLabel() {
+            JLabel l = new JLabel(" ");
+            l.setFont(FONT_SMALL_BOLD);
+            l.setForeground(DANGER);
+            return l;
+        }
+
+        private void showCard(String name) {
+            loginError.setText(" ");
+            regError.setText(" ");
+            cards.show(cardHost, name);
+            getRootPane().setDefaultButton("signin".equals(name) ? signInBtn : createBtn);
+        }
+
+        private JPanel buildBrandPanel() {
+            JPanel p = new JPanel();
+            p.setBackground(ACCENT);
+            p.setPreferredSize(new Dimension(320, 0));
+            p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
+            p.setBorder(new EmptyBorder(0, 32, 0, 32));
+            p.add(Box.createVerticalGlue());
+            JLabel t = new JLabel("Smart Home");
+            t.setFont(new Font("Segoe UI", Font.BOLD, 30));
+            t.setForeground(Color.WHITE);
+            JLabel s = new JLabel("<html>Automation, scenes and energy<br>control for every room.</html>");
+            s.setFont(FONT_BODY);
+            s.setForeground(ACCENT_SOFT);
+            p.add(t);
+            p.add(Box.createVerticalStrut(8));
+            p.add(s);
+            p.add(Box.createVerticalGlue());
+            return p;
+        }
+
+        private JPanel buildSignIn() {
+            RoundedPanel c = card("Welcome back");
+            c.setPreferredSize(new Dimension(400, 360));
+            JPanel form = formPanel();
+            addFormRow(form, 0, "Email:", loginEmail);
+            addFormRow(form, 1, "Password:", loginPassword);
+            addFormRow(form, 2, "", loginError);
+            signInBtn = styledButton("Sign in", ButtonStyle.PRIMARY, e -> doLogin());
+            signInBtn.setPreferredSize(new Dimension(0, 36));
+            addFormRow(form, 3, "", signInBtn);
+            addFormRow(form, 4, "", row(new JLabel("No account?"),
+                    styledButton("Create one", ButtonStyle.SECONDARY, e -> showCard("register"))));
+            JButton demoBtn = styledButton("Continue as demo owner", ButtonStyle.SECONDARY,
+                    e -> open(demo.getOwner()));
+            addFormRow(form, 5, "", demoBtn);
+            c.add(form, BorderLayout.CENTER);
+            return c;
+        }
+
+        private JPanel buildRegister() {
+            RoundedPanel c = card("Create your account");
+            c.setPreferredSize(new Dimension(400, 420));
+            JPanel form = formPanel();
+            addFormRow(form, 0, "Name:", regName);
+            addFormRow(form, 1, "Email:", regEmail);
+            addFormRow(form, 2, "Password:", regPassword);
+            addFormRow(form, 3, "Confirm:", regConfirm);
+            addFormRow(form, 4, "", regError);
+            createBtn = styledButton("Create account", ButtonStyle.PRIMARY, e -> doRegister());
+            createBtn.setPreferredSize(new Dimension(0, 36));
+            addFormRow(form, 5, "", createBtn);
+            addFormRow(form, 6, "", row(new JLabel("Already registered?"),
+                    styledButton("Sign in", ButtonStyle.SECONDARY, e -> showCard("signin"))));
+            c.add(form, BorderLayout.CENTER);
+            return c;
+        }
+
+        private void doLogin() {
+            User user = store.authenticate(loginEmail.getText(), new String(loginPassword.getPassword()));
+            if (user == null) {
+                loginError.setText("Invalid email or password.");
+                loginPassword.setText("");
+                return;
+            }
+            open(user);
+        }
+
+        private void doRegister() {
+            try {
+                String pw = new String(regPassword.getPassword());
+                if (!pw.equals(new String(regConfirm.getPassword()))) {
+                    throw new IllegalArgumentException("Passwords do not match.");
+                }
+                open(store.register(regName.getText(), regEmail.getText(), pw));
+            } catch (IllegalArgumentException ex) {
+                regError.setText(ex.getMessage());
+            }
+        }
+
+        private void open(User user) {
+            dispose();
+            SmartHomeApp app = new SmartHomeApp(demo, user, store);
+            app.setVisible(true);
+            app.showToast("Welcome, " + user.getUser_name() + ".", ToastType.SUCCESS);
         }
     }
 
@@ -1298,7 +1570,7 @@ public class SmartHomeApp extends JFrame {
     }
 
     // -------------------------------------------------------------------------
-    // 3b. SCENES PANEL
+    // 3c. SCENES PANEL
     // -------------------------------------------------------------------------
     private static class ScenePanel extends JPanel implements Refreshable {
         private final Context c;
@@ -2085,13 +2357,20 @@ public class SmartHomeApp extends JFrame {
             c.refreshAll();
         }
 
-        // ---- members (unchanged) ----
+        // ---- members ----
         private void addMember() {
             try {
-                String pw = new String(password.getPassword());
-                User user = new User(name.getText().trim(), email.getText().trim(), pw);
+                // Reuse an existing account for this email so the same person
+                // sees the house when they sign in; otherwise create a new one.
+                User existing = c.store == null ? null : c.store.findByEmail(email.getText());
+                User user = existing != null ? existing
+                        : new User(name.getText().trim(), email.getText().trim(),
+                                new String(password.getPassword()));
                 boolean ok = c.house.addMember(user, (HouseholdDirectory.Role) newRole.getSelectedItem());
                 if (ok) {
+                    if (c.store != null) {
+                        c.store.add(user);
+                    }
                     name.setText("");
                     email.setText("");
                     password.setText("");
@@ -2672,7 +2951,7 @@ public class SmartHomeApp extends JFrame {
     }
 
     private static String houseName(Context c, String id) {
-        House h = c.activeUser.findHomeById(id);
+        House h = c.findHome(id);
         return h == null ? id : h.getAddress();
     }
 
