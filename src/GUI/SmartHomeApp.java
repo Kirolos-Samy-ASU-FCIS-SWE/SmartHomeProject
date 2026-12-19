@@ -948,30 +948,31 @@ public class SmartHomeApp extends JFrame {
 
             RoundedPanel createCard = card("Create Rule (Observer + Command)");
             JPanel cForm = formPanel();
-            cForm.setLayout(new BoxLayout(cForm, BoxLayout.Y_AXIS));
 
             addFormRow(cForm, 0, "Rule Name:", ruleName);
-            addFormRow(cForm, 1, "Event Rule:", row(sensorCombo, operator, threshold,
-                    new JLabel("→"), lightCombo,
+            addFormRow(cForm, 1, "When sensor:", row(sensorCombo, operator, threshold));
+            addFormRow(cForm, 2, "Then light:", row(lightCombo,
                     styledButton("Add Event", ButtonStyle.PRIMARY, e -> addEventRule())));
-            addFormRow(cForm, 2, "Schedule Rule:", row(timeField, scheduleDeviceCombo, scheduleAction,
+            addFormRow(cForm, 3, "Schedule:", row(timeField, scheduleDeviceCombo, scheduleAction));
+            addFormRow(cForm, 4, "", row(
                     styledButton("Add Schedule", ButtonStyle.PRIMARY, e -> addScheduleRule())));
             createCard.add(cForm, BorderLayout.CENTER);
 
             RoundedPanel triggerCard = card("Test Triggers & Build Group (Composite)");
             JPanel tForm = formPanel();
-            tForm.setLayout(new BoxLayout(tForm, BoxLayout.Y_AXIS));
-            addFormRow(tForm, 0, "Sensor Reading:", row(readingSlider, readingVal,
-                    styledButton("Publish Reading", ButtonStyle.PRIMARY, e -> publish())));
-            addFormRow(tForm, 1, "Simulate Clock:", row(simTimeField,
-                    styledButton("Test Time (HH:MM)", ButtonStyle.PRIMARY, e -> testScheduleTime()),
+
+            addFormRow(tForm, 0, "Sensor Reading:", row(readingSlider, readingVal));
+            addFormRow(tForm, 1, "", styledButton("Publish Reading", ButtonStyle.PRIMARY, e -> publish()));
+            addFormRow(tForm, 2, "Simulate Clock:", row(simTimeField,
+                    styledButton("Test Time", ButtonStyle.PRIMARY, e -> testScheduleTime()),
                     styledButton("Now", ButtonStyle.SECONDARY, e -> {
                         c.house.checkSchedule(LocalTime.now());
                         c.toast("Checked schedules for " + String.format("%02d:%02d",
                                 LocalTime.now().getHour(), LocalTime.now().getMinute()) + ".", ToastType.INFO);
                         c.refreshAll();
                     })));
-            addFormRow(tForm, 2, "Create Group:", row(groupNameField, groupDeviceCombo,
+            addFormRow(tForm, 3, "Group name:", row(groupNameField, groupDeviceCombo));
+            addFormRow(tForm, 4, "", row(
                     styledButton("Create Group", ButtonStyle.PRIMARY, e -> createGroup())));
             triggerCard.add(tForm, BorderLayout.CENTER);
 
@@ -1021,7 +1022,8 @@ public class SmartHomeApp extends JFrame {
                 }
                 // Event rule: when sensor reading matches threshold, brighten the selected
                 // light.
-                Command action = new SetLightBrightnessCommand(c.house, c.userId(), lightId, 100);
+                Command action = new TurnDeviceOnCommand(c.house, c.userId(), c.house.findRoomIdForDevice(lightId),
+                        lightId);
                 AutomationRule rule = AutomationRule.forEvent(name,
                         (AutomationRule.Operator) operator.getSelectedItem(),
                         ((Number) threshold.getValue()).doubleValue(), action);
